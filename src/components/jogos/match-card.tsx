@@ -10,7 +10,8 @@ import { exactScoreProbability } from "@/lib/probability";
 import { REACTION_EMOJIS } from "@/lib/reactions";
 import { getRarityBonus, outcomeOf } from "@/lib/scoring";
 
-import type { MatchEventView, MatchView, OtherPredictionView } from "./types";
+import { EVENT_BADGES, isGoalEvent } from "./event-badges";
+import type { MatchView, OtherPredictionView } from "./types";
 
 const pct = (v: number) => (v < 0.01 ? "<1%" : `${Math.round(v * 100)}%`);
 
@@ -47,40 +48,56 @@ function predictionHint(
   };
 }
 
-const EVENT_BADGES: Record<MatchEventView["type"], { icon: string; suffix: string }> = {
-  GOAL: { icon: "⚽", suffix: "" },
-  OWN_GOAL: { icon: "⚽", suffix: " (contra)" },
-  PENALTY_GOAL: { icon: "⚽", suffix: " (pênalti)" },
-  YELLOW_CARD: { icon: "🟨", suffix: "" },
-  RED_CARD: { icon: "🟥", suffix: "" },
-};
-
-/** Timeline dos lances (gols/cartões) vindos do feed ao vivo. */
+/**
+ * Timeline dos lances do feed ao vivo: mandante à esquerda, visitante à
+ * direita, minuto no centro. Gols em destaque com o placar progressivo
+ * (gol contra pontua para o lado oposto ao do jogador) e o último lance
+ * de um jogo em andamento entra animado.
+ */
 function EventTimeline({ match }: { match: MatchView }) {
+  let home = 0;
+  let away = 0;
+  const rows = match.events.map((e) => {
+    const goal = isGoalEvent(e.type);
+    if (goal) {
+      const scoringSide =
+        e.type === "OWN_GOAL" ? (e.side === "HOME" ? "AWAY" : "HOME") : e.side;
+      if (scoringSide === "HOME") home++;
+      else away++;
+    }
+    return { e, goal, score: goal ? `${home}–${away}` : null };
+  });
+
   return (
-    <ul className="mt-3 space-y-1 rounded-xl border border-line bg-night/60 px-3 py-2.5">
-      {match.events.map((e) => {
+    <ol className="mt-3 space-y-1.5 rounded-xl border border-line bg-night/60 px-3 py-2.5">
+      {rows.map(({ e, goal, score }, i) => {
         const badge = EVENT_BADGES[e.type];
+        const isLast = i === rows.length - 1 && match.status === "LIVE";
+        const body = (
+          <span className={goal ? "font-semibold text-gold" : "text-light"}>
+            {badge.icon} {e.player ?? "—"}
+            {badge.suffix}
+            {score && (
+              <b className="font-num tabular ml-1.5 text-[11px]">{score}</b>
+            )}
+          </span>
+        );
         return (
           <li
             key={e.id}
-            className="flex items-baseline gap-2 text-[12px] text-light"
+            className={`grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 text-[12px] ${
+              isLast ? "bz-pop" : ""
+            }`}
           >
-            <span className="font-num tabular w-12 shrink-0 text-right text-dim">
+            <span className="text-right">{e.side === "HOME" && body}</span>
+            <span className="font-num tabular w-12 text-center text-[11px] text-dim">
               {e.minute}
             </span>
-            <span>{badge.icon}</span>
-            <span>
-              {e.player ?? "—"}
-              {badge.suffix}
-              <span className="ml-1.5 text-dim">
-                · {e.side === "HOME" ? match.homeTeam : match.awayTeam}
-              </span>
-            </span>
+            <span className="text-left">{e.side === "AWAY" && body}</span>
           </li>
         );
       })}
-    </ul>
+    </ol>
   );
 }
 
@@ -173,7 +190,8 @@ export function MatchCard({ match }: { match: MatchView }) {
 
   return (
     <article
-      className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br from-pitch to-night p-4 ${
+      id={`match-${match.id}`}
+      className={`relative scroll-mt-24 overflow-hidden rounded-2xl border bg-gradient-to-br from-pitch to-night p-4 ${
         match.myBreakdown && match.myTotal !== null && match.myTotal >= 10
           ? "border-gold/60"
           : "border-line"

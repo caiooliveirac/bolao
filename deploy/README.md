@@ -18,7 +18,7 @@ Produção roda na EC2 (`ssh samu`), padrão da casa:
   | `bolao-cron.timer` | `/api/cron/lock-matches` | a cada 10 min | — |
   | `bolao-remind.timer` | `/api/cron/remind-predictions` | 12:00 UTC diário (`Persistent=false` — não reenviar em catch-up) | SMTP_* configurado |
   | `bolao-sync-difficulty.timer` | `/api/cron/sync-difficulty` | 06:00 e 18:00 UTC | `DIFFICULTY_ELO_ENABLED=1` no `.env.production` |
-  | `bolao-live-scores.timer` | `/api/cron/sync-live-scores` | a cada minuto (no-op sem jogo em andamento) | `LIVE_SCORES_ENABLED=1` no `.env.production` |
+  | `bolao-live-scores.timer` | `/api/cron/sync-live-scores` | a cada 30s (no-op sem jogo em andamento) | `LIVE_SCORES_ENABLED=1` no `.env.production` |
 
   Instalação/atualização de timer (repetir a cada unit nova ou alterada):
 

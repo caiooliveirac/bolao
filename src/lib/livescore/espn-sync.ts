@@ -14,6 +14,8 @@ export interface LiveSyncResult {
   matched: number;
   updated: number;
   finished: number;
+  /** Jogos cujo update falhou (ex.: espnId duplicado) — não derrubam os demais. */
+  failed: number;
 }
 
 /**
@@ -40,7 +42,7 @@ export async function syncLiveScores(
     },
   });
   if (candidates.length === 0) {
-    return { candidates: 0, matched: 0, updated: 0, finished: 0 };
+    return { candidates: 0, matched: 0, updated: 0, finished: 0, failed: 0 };
   }
 
   const res = await fetch(ESPN_SCOREBOARD_URL, {
@@ -53,6 +55,7 @@ export async function syncLiveScores(
   let matched = 0;
   let updated = 0;
   let finished = 0;
+  let failed = 0;
 
   for (const match of candidates) {
     const found = findSnapshotForMatch(match, snapshots);
@@ -77,25 +80,33 @@ export async function syncLiveScores(
       player: e.player,
     }));
 
-    await db.$transaction([
-      db.match.update({
-        where: { id: match.id },
-        data: {
-          homeScore,
-          awayScore,
-          status: isFinal ? "FINISHED" : "LIVE",
-          espnId: snapshot.espnId,
-          liveClock: isFinal ? null : snapshot.displayClock,
-          liveStatus: snapshot.statusName,
-          dataSource: "ESPN",
-        },
-      }),
-      db.matchEvent.deleteMany({ where: { matchId: match.id } }),
-      db.matchEvent.createMany({ data: events }),
-    ]);
+    // Falha num jogo (ex.: espnId já usado por jogo duplicado criado à
+    // mão) não pode derrubar o sync dos outros que estão rolando.
+    try {
+      await db.$transaction([
+        db.match.update({
+          where: { id: match.id },
+          data: {
+            homeScore,
+            awayScore,
+            status: isFinal ? "FINISHED" : "LIVE",
+            espnId: snapshot.espnId,
+            liveClock: isFinal ? null : snapshot.displayClock,
+            liveStatus: snapshot.statusName,
+            dataSource: "ESPN",
+          },
+        }),
+        db.matchEvent.deleteMany({ where: { matchId: match.id } }),
+        db.matchEvent.createMany({ data: events }),
+      ]);
+    } catch (err) {
+      failed++;
+      console.error(`sync-live-scores: falha em ${match.id}`, err);
+      continue;
+    }
     updated++;
     if (isFinal) finished++;
   }
 
-  return { candidates: candidates.length, matched, updated, finished };
+  return { candidates: candidates.length, matched, updated, finished, failed };
 }

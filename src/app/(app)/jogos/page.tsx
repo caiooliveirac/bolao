@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { auth } from "@/auth";
+import { LiveTicker } from "@/components/jogos/live-ticker";
 import { MatchList } from "@/components/jogos/match-list";
 import type { MatchView, OtherPredictionView } from "@/components/jogos/types";
 import { LiveRefresh } from "@/components/ranking/live-refresh";
@@ -8,6 +9,7 @@ import { BonusTutorial } from "@/components/tutorial/bonus-tutorial";
 import { db } from "@/lib/db";
 import { difficultyLabel } from "@/lib/difficulty/presets";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
+import { liveStatusLabel } from "@/lib/livescore/labels";
 import { isMatchLocked } from "@/lib/matches";
 import { lambdasFromThreeWay } from "@/lib/probability";
 import {
@@ -139,7 +141,8 @@ export default async function JogosPage() {
       status: m.status,
       homeScore: m.homeScore,
       awayScore: m.awayScore,
-      liveClock: m.status === "LIVE" ? m.liveClock : null,
+      liveClock:
+        m.status === "LIVE" ? liveStatusLabel(m.liveStatus, m.liveClock) : null,
       events: m.events.map((e) => ({
         id: e.id,
         type: e.type,
@@ -168,16 +171,19 @@ export default async function JogosPage() {
     };
   });
 
+  const liveViews = views.filter((v) => v.status === "LIVE");
+
   return (
     <main>
-      {/* Com jogo rolando, o placar/timeline se renova sozinho (60s). */}
-      {views.some((v) => v.status === "LIVE") && <LiveRefresh seconds={60} />}
+      {/* Com jogo rolando, o placar/timeline se renova sozinho (30s). */}
+      {liveViews.length > 0 && <LiveRefresh seconds={30} />}
       <div className="mb-4 flex items-center justify-between gap-3">
         <h1 className="font-display text-lg font-bold tracking-wide text-light uppercase">
           Jogos
         </h1>
         <BonusTutorial />
       </div>
+      <LiveTicker matches={liveViews} />
       <MatchList matches={views} />
     </main>
   );

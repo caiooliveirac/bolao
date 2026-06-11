@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { auth } from "@/auth";
 import { BadgeCard } from "@/components/meu-jogo/badge-card";
+import { LocalTime } from "@/components/ui/local-time";
 import { BadgeCelebration } from "@/components/meu-jogo/badge-celebration";
 import { DuelCard } from "@/components/meu-jogo/duel-card";
 import {
@@ -13,9 +14,12 @@ import { setRivalFormAction } from "@/lib/actions/social";
 import { saveTournamentBetsAction } from "@/lib/actions/tournament";
 import { db } from "@/lib/db";
 import {
+  betMultiplier,
   betOutcome,
+  betWindowBoundaries,
   isTournamentLocked,
   TOURNAMENT_BET_LABELS,
+  TOURNAMENT_BET_POINTS,
   type TournamentBetType,
   type TournamentResults,
 } from "@/lib/tournament-bets";
@@ -54,16 +58,26 @@ export default async function MeuJogoPage() {
     }),
   ]);
 
-  const [myBets, tResults, teamRows, firstMatch] = await Promise.all([
+  const [myBets, tResults, teamRows] = await Promise.all([
     db.tournamentBet.findMany({ where: { userId } }),
     db.tournamentResult.findMany(),
-    db.match.findMany({ select: { homeTeam: true, awayTeam: true } }),
-    db.match.findFirst({ orderBy: { kickoffAt: "asc" } }),
+    db.match.findMany({
+      select: { homeTeam: true, awayTeam: true, round: true, kickoffAt: true },
+    }),
   ]);
   const teams = [
     ...new Set(teamRows.flatMap((m) => [m.homeTeam, m.awayTeam])),
   ].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const betsLocked = isTournamentLocked(firstMatch?.kickoffAt ?? null);
+  // Janelas de antecedência (decisão #40): cada rodada que começa derruba
+  // o multiplicador; trava de vez no último kickoff da fase de grupos.
+  const betBoundaries = betWindowBoundaries(teamRows);
+  const betsLocked = isTournamentLocked(betBoundaries.lockAt);
+  const now = new Date();
+  const currentMultiplier = betMultiplier(now, betBoundaries);
+  const nextDrop = betBoundaries.drops.find((d) => d > now) ?? null;
+  const nextMultiplier = nextDrop
+    ? betMultiplier(new Date(nextDrop.getTime() + 1), betBoundaries)
+    : null;
   const tournamentResults = Object.fromEntries(
     tResults.map((r) => [r.type, r.value]),
   ) as TournamentResults;
@@ -249,10 +263,14 @@ export default async function MeuJogoPage() {
               {BET_TYPES.map((type, i) => {
                 const meta = TOURNAMENT_BET_LABELS[type];
                 const bet = betByType.get(type);
+                const mult = bet
+                  ? betMultiplier(bet.updatedAt, betBoundaries)
+                  : 1;
                 const outcome = bet
                   ? betOutcome(
                       { type, value: bet.value },
                       tournamentResults,
+                      mult,
                     )
                   : null;
                 return (
@@ -293,7 +311,9 @@ export default async function MeuJogoPage() {
                           (type === "CHAMPION" &&
                             tournamentResults.RUNNER_UP !== undefined)
                             ? "não foi dessa vez"
-                            : `vale +${meta.points}`}
+                            : `vale +${Math.round(meta.points * mult)}${
+                                mult < 1 ? ` (×${mult})` : ""
+                              }`}
                         </span>
                       )}
                     </p>
@@ -302,8 +322,8 @@ export default async function MeuJogoPage() {
               })}
             </div>
             <p className="mt-2 text-[11px] text-dim">
-              Apostas travadas desde o primeiro jogo — agora é torcer. As da
-              galera estão no ranking.
+              Fase de grupos encerrada, apostas travadas — agora é torcer.
+              As da galera estão no ranking.
             </p>
           </>
         ) : (
@@ -311,10 +331,28 @@ export default async function MeuJogoPage() {
             action={saveTournamentBetsAction}
             className="space-y-2 text-[12.5px]"
           >
+            <div className="rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-[12px] text-light">
+              ⏳ <b>Quanto antes, mais vale.</b> Apostando agora, suas
+              apostas valem{" "}
+              <b className="font-num text-gold">×{currentMultiplier}</b>
+              {nextDrop && nextMultiplier !== null && (
+                <>
+                  {" "}
+                  — caem para <b className="font-num">×{nextMultiplier}</b>{" "}
+                  em <LocalTime iso={nextDrop.toISOString()} />
+                </>
+              )}
+              . Aposta feita não perde valor; <b>editar</b> rebaixa para o
+              multiplicador do momento da edição.
+            </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <label className="block">
                 <span className="text-[10.5px] tracking-wider text-dim uppercase">
-                  🏆 Campeão (+25, vice +10)
+                  🏆 Campeão (+
+                  {Math.round(TOURNAMENT_BET_POINTS.CHAMPION * currentMultiplier)}
+                  , vice +
+                  {Math.round(TOURNAMENT_BET_POINTS.RUNNER_UP * currentMultiplier)}
+                  )
                 </span>
                 <select
                   name="champion"
@@ -331,7 +369,9 @@ export default async function MeuJogoPage() {
               </label>
               <label className="block">
                 <span className="text-[10.5px] tracking-wider text-dim uppercase">
-                  ⚽ Artilheiro (+15)
+                  ⚽ Artilheiro (+
+                  {Math.round(TOURNAMENT_BET_POINTS.TOP_SCORER * currentMultiplier)}
+                  )
                 </span>
                 <input
                   name="top_scorer"
@@ -343,7 +383,9 @@ export default async function MeuJogoPage() {
               </label>
               <label className="block">
                 <span className="text-[10.5px] tracking-wider text-dim uppercase">
-                  🛡️ Melhor defesa (+10)
+                  🛡️ Melhor defesa (+
+                  {Math.round(TOURNAMENT_BET_POINTS.BEST_DEFENSE * currentMultiplier)}
+                  )
                 </span>
                 <select
                   name="best_defense"
@@ -359,9 +401,26 @@ export default async function MeuJogoPage() {
                 </select>
               </label>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <p className="text-[11px] text-dim">
-                Trava no kickoff do primeiro jogo do torneio.
+                {myBets.length > 0 &&
+                  myBets.some(
+                    (b) =>
+                      betMultiplier(b.updatedAt, betBoundaries) >
+                      currentMultiplier,
+                  ) && (
+                    <>
+                      Suas apostas atuais valem{" "}
+                      {myBets
+                        .map(
+                          (b) =>
+                            `${TOURNAMENT_BET_LABELS[b.type as TournamentBetType].icon} ×${betMultiplier(b.updatedAt, betBoundaries)}`,
+                        )
+                        .join(" · ")}
+                      {" — "}só editar derruba.{" "}
+                    </>
+                  )}
+                Trava de vez no último jogo da fase de grupos.
               </p>
               <button
                 type="submit"

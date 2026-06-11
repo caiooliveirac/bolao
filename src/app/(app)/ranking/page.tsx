@@ -14,12 +14,14 @@ import {
 } from "@/lib/bonuses";
 import { computeConsensus } from "@/lib/consensus";
 import { db } from "@/lib/db";
+import { liveStatusLabel } from "@/lib/livescore/labels";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { ensureDuels, resolveDuel } from "@/lib/duels";
 import { computeStandings, standingsDelta } from "@/lib/ranking";
 import { assignTiers } from "@/lib/tiers";
 import {
-  isTournamentLocked,
+  betMultiplier,
+  betWindowBoundaries,
   TOURNAMENT_BET_LABELS,
   tournamentPointsByUser,
   type TournamentBetType,
@@ -111,7 +113,8 @@ export default async function RankingPage({
   const results = Object.fromEntries(
     tResults.map((r) => [r.type, r.value]),
   ) as TournamentResults;
-  const tournamentPoints = tournamentPointsByUser(tBets, results);
+  const betBoundaries = betWindowBoundaries(allMatches);
+  const tournamentPoints = tournamentPointsByUser(tBets, results, betBoundaries);
   const withTournament = (base: Map<string, number>) => {
     for (const [uid, pts] of tournamentPoints) {
       base.set(uid, (base.get(uid) ?? 0) + pts);
@@ -142,14 +145,15 @@ export default async function RankingPage({
         );
   const tierByUser = assignTiers(overall);
 
-  // Vitrine das apostas de torneio: pública só depois da trava global.
+  // Vitrine das apostas de torneio: pública desde o 1º kickoff do torneio
+  // (copiar aposta alheia depois custa caro — o multiplicador já caiu).
   const firstKickoff = allMatches.length
     ? allMatches.reduce(
         (min, m) => (m.kickoffAt < min ? m.kickoffAt : min),
         allMatches[0].kickoffAt,
       )
     : null;
-  const betsPublic = isTournamentLocked(firstKickoff);
+  const betsPublic = firstKickoff !== null && new Date() >= firstKickoff;
   const visibleForBets = new Set(users.map((u) => u.id));
   const betsByUser =
     betsPublic && round === undefined
@@ -257,7 +261,10 @@ export default async function RankingPage({
         return {
           matches: liveMatches.map((m) => ({
             id: m.id,
-            label: `${flag(m.homeTeam)} ${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam} ${flag(m.awayTeam)}${m.liveClock ? ` · ${m.liveClock}` : ""}`,
+            label: (() => {
+              const status = liveStatusLabel(m.liveStatus, m.liveClock);
+              return `${flag(m.homeTeam)} ${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam} ${flag(m.awayTeam)}${status ? ` · ${status}` : ""}`;
+            })(),
           })),
           moves: projected.map((p) => ({
             userId: p.userId,
@@ -510,12 +517,16 @@ export default async function RankingPage({
                 </span>
                 {bets.map((b) => {
                   const meta = TOURNAMENT_BET_LABELS[b.type as TournamentBetType];
+                  const mult = betMultiplier(b.updatedAt, betBoundaries);
                   return (
                     <span key={b.type} className="text-dim">
                       {meta.icon}{" "}
                       {b.type === "TOP_SCORER"
                         ? b.value
                         : `${flag(b.value)} ${b.value}`}
+                      {mult < 1 && (
+                        <span className="ml-0.5 text-[10px]">×{mult}</span>
+                      )}
                     </span>
                   );
                 })}

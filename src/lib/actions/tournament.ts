@@ -4,12 +4,12 @@ import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { isTournamentLocked } from "@/lib/tournament-bets";
+import { betWindowBoundaries, isTournamentLocked } from "@/lib/tournament-bets";
 
 /**
- * Apostas de longo prazo (Fase 5). Trava global = kickoff do primeiro
- * jogo do torneio; depois disso as apostas viram leitura pública e nada
- * mais muda — validação inteira no servidor.
+ * Apostas de longo prazo (Fase 5 + decisão #40). Editáveis até o último
+ * kickoff da fase de grupos, com multiplicador de antecedência derivado
+ * do updatedAt da aposta — validação inteira no servidor.
  */
 
 const BET_TYPES = ["CHAMPION", "TOP_SCORER", "BEST_DEFENSE"] as const;
@@ -20,18 +20,6 @@ const RESULT_TYPES = [
   "BEST_DEFENSE",
 ] as const;
 
-async function firstKickoff(): Promise<Date | null> {
-  const agg = await db.match.aggregate({ _min: { kickoffAt: true } });
-  return agg._min.kickoffAt;
-}
-
-async function teamNames(): Promise<Set<string>> {
-  const matches = await db.match.findMany({
-    select: { homeTeam: true, awayTeam: true },
-  });
-  return new Set(matches.flatMap((m) => [m.homeTeam, m.awayTeam]));
-}
-
 /** Form do usuário: selects CHAMPION/BEST_DEFENSE + texto TOP_SCORER. */
 export async function saveTournamentBetsAction(
   formData: FormData,
@@ -40,9 +28,18 @@ export async function saveTournamentBetsAction(
   if (!session?.user?.id) return;
   const userId = session.user.id;
 
-  if (isTournamentLocked(await firstKickoff())) return; // bola já rolou
+  const matches = await db.match.findMany({
+    select: { round: true, kickoffAt: true, homeTeam: true, awayTeam: true },
+  });
+  if (isTournamentLocked(betWindowBoundaries(matches).lockAt)) return;
 
-  const teams = await teamNames();
+  const teams = new Set(matches.flatMap((m) => [m.homeTeam, m.awayTeam]));
+  const existing = new Map(
+    (await db.tournamentBet.findMany({ where: { userId } })).map((b) => [
+      b.type as (typeof BET_TYPES)[number],
+      b.value,
+    ]),
+  );
 
   for (const type of BET_TYPES) {
     const raw = formData.get(type.toLowerCase());
@@ -55,6 +52,8 @@ export async function saveTournamentBetsAction(
     }
     // Times vêm de select — valor fora da tabela é client adulterado.
     if (type !== "TOP_SCORER" && !teams.has(value)) continue;
+    // Salvar sem mudar nada não toca updatedAt (não rebaixa o multiplicador).
+    if (existing.get(type) === value) continue;
 
     await db.tournamentBet.upsert({
       where: { userId_type: { userId, type } },
@@ -64,6 +63,7 @@ export async function saveTournamentBetsAction(
   }
 
   revalidatePath("/meu-jogo");
+  revalidatePath("/ranking");
 }
 
 /** Form do admin: resultados oficiais (campo vazio remove o resultado). */

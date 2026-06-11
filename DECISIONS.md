@@ -356,3 +356,30 @@ transação (delete + createMany): gol anulado pelo VAR desaparece sozinho
 no poll seguinte, sem reconciliação por id de lance (a ESPN não dá id
 estável por lance). Disputa de pênaltis fica fora da timeline; eventos do
 mata-mata serão revistos na fase própria.
+
+### 40. Apostas de torneio: antecedência vira multiplicador (substitui a trava de #36)
+
+Pedido do dono: apostar cedo em campeão/artilheiro/defesa tem que valer
+muito mais. A trava global no 1º kickoff (#36) saiu; as apostas ficam
+editáveis até o ÚLTIMO kickoff da fase de grupos, valendo o multiplicador
+do último toque (`updatedAt`, sem coluna nova): ×1 antes da Copa, ×0.75
+na 1ª rodada, ×0.5 na 2ª, ×0.25 na 3ª (`betWindowBoundaries` deriva as
+fronteiras da tabela; mata-mata, round null, fica fora). Pontos seguem
+100% derivados (#21): `round(base × multiplicador)`. Salvar sem mudar o
+valor é no-op na action — não rebaixa o multiplicador. A vitrine continua
+pública desde o 1º kickoff: copiar aposta alheia tarde custa caro por
+construção, o que dispensa esconder.
+
+### 41. Tempo real com cadência de 30s e cercas contra delírio
+
+Timer do sync e polling do client caíram de 60s para 30s (supersede o
+polling de #37) — latência típica fonte→tela ≤ ~45s com a ESPN
+atualizando em segundos. Cercas de sanidade: placar fora de 0–30 é
+descartado no parser; falha de update num jogo (ex.: espnId duplicado
+por jogo criado à mão) não derruba o sync dos demais; status desconhecido
+da fonte cai no relógio em vez de quebrar. Apresentação: ticker
+"Ao vivo agora" no topo de /jogos (placar + relógio + último lance,
+toque rola até o card), timeline em colunas mandante/visitante com
+minuto central e placar progressivo (gol contra pontua o lado oposto ao
+do autor), labels pt para estados especiais (Intervalo, Pênaltis,
+Prorrogação…).

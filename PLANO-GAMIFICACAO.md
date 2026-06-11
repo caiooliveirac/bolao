@@ -189,6 +189,10 @@ fonte dos times dos `Match` (conferir como times são modelados antes).
 **Aceite:** apostar após a trava falha; pontos aparecem no ranking só após
 resultado; correção de resultado recalcula sozinha; vitrine só pós-trava.
 
+*(Atualização 2026-06-11, decisão #40: a trava global virou multiplicador
+de antecedência — editável até o fim da fase de grupos valendo ×1/×0.75/
+×0.5/×0.25 conforme a rodada do último toque.)*
+
 ---
 
 ## Fase 6 — Escudo de streak + Missões da rodada — tamanho M

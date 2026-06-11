@@ -31,13 +31,13 @@ export function LiveBoard({
 
   return (
     <section className="bz-in rounded-2xl border border-danger/50 bg-gradient-to-br from-pitch-2 to-night p-4">
-      <LiveRefresh seconds={60} />
+      <LiveRefresh seconds={30} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-sm font-bold tracking-wide text-light uppercase">
           <span className="bz-blink mr-1.5 inline-block text-danger">●</span>
           Ao vivo — se terminar assim…
         </h2>
-        <p className="text-[10.5px] text-dim">atualiza a cada 60s</p>
+        <p className="text-[10.5px] text-dim">atualiza a cada 30s</p>
       </div>
 
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">

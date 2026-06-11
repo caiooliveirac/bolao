@@ -1,10 +1,10 @@
 [Unit]
-Description=Bolão — placar ao vivo a cada minuto (no-op sem jogo rolando)
+Description=Bolão — placar ao vivo a cada 30s (no-op sem jogo rolando)
 
 [Timer]
-OnCalendar=minutely
+OnCalendar=*-*-* *:*:00,30
 Persistent=false
-AccuracySec=10
+AccuracySec=5
 
 [Install]
 WantedBy=timers.target

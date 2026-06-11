@@ -193,7 +193,8 @@ function parseDetails(
 function parseScore(score: string | undefined): number | null {
   if (score == null) return null;
   const n = Number(score);
-  return Number.isInteger(n) && n >= 0 ? n : null;
+  // Teto sanitário: feed glitchado não pode "delirar" o placar no bolão.
+  return Number.isInteger(n) && n >= 0 && n <= 30 ? n : null;
 }
 
 /** Payload bruto do scoreboard → snapshots; jogo malformado é ignorado. */
