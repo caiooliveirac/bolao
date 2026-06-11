@@ -8,6 +8,7 @@ import {
   EARLY_BIRD_POINTS,
   MISSION_POINTS,
 } from "@/lib/bonuses";
+import { computeConsensus } from "@/lib/consensus";
 import { db } from "@/lib/db";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { computeStandings, standingsDelta } from "@/lib/ranking";
@@ -161,6 +162,19 @@ export default async function RankingPage({
   const podium = standings.filter((r) => r.played > 0).slice(0, 3);
   const rest = standings.filter((r) => !podium.includes(r));
 
+  // Consenso do grupo: mediana dos palpites dos usuários visíveis. Régua,
+  // não competidor — fora do pódio, dos elos e dos bônus.
+  const visibleIds = new Set(users.map((u) => u.id));
+  const consensus = computeConsensus(
+    rankingMatches,
+    predictions.filter((p) => visibleIds.has(p.userId)),
+    round,
+  );
+  const aboveConsensus = consensus
+    ? standings.filter((r) => r.played > 0 && r.total > consensus.total).length
+    : 0;
+  const myRow = standings.find((r) => r.userId === session?.user.id);
+
   const groupLabel = isAdmin
     ? null
     : currentUser?.group?.name ?? null;
@@ -236,6 +250,44 @@ export default async function RankingPage({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {consensus && (
+        <div className="flex items-center gap-3 rounded-xl border border-dashed border-line bg-night/40 px-3.5 py-2.5">
+          <span className="text-lg">🤖</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-light">
+              Consenso do grupo
+            </p>
+            <p className="text-[11.5px] text-dim">
+              mediana dos palpites · {consensus.exacts} exatos ·{" "}
+              {consensus.winners} vencedores
+              {myRow && myRow.played > 0 && (
+                <span
+                  className={
+                    myRow.total > consensus.total
+                      ? "text-success"
+                      : myRow.total < consensus.total
+                        ? "text-danger"
+                        : "text-gold"
+                  }
+                >
+                  {" "}
+                  ·{" "}
+                  {myRow.total > consensus.total
+                    ? "você está na frente ✓"
+                    : myRow.total < consensus.total
+                      ? `você está ${consensus.total - myRow.total} pts atrás`
+                      : "empatado com você"}
+                </span>
+              )}
+              {aboveConsensus > 0 && ` · ${aboveConsensus} pessoa(s) acima`}
+            </p>
+          </div>
+          <span className="font-num tabular text-lg font-bold text-dim">
+            {consensus.total}
+          </span>
         </div>
       )}
 

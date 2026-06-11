@@ -257,3 +257,12 @@ não no banco — perder o flag ao trocar de aparelho só reapresenta o tutorial
 custo aceitável para não criar tabela/rota. Animações novas seguem o padrão
 `bz-*` do handoff e respeitam `prefers-reduced-motion` (bloco global já
 existente).
+
+### 31. Consenso do grupo é régua, não competidor
+
+Jogador virtual que palpita a mediana dos palpites do grupo
+(`src/lib/consensus.ts`, mediana por eixo, mínimo 2 palpites por jogo).
+Exibido como linha destacada no ranking (borda tracejada, fora do pódio),
+mas NUNCA entra em elos, dobra, bônus de rodada, duelos ou prêmios — incluir
+um fantasma nos percentis mudaria o elo de gente de carne e osso. Sem
+palpites suficientes em nenhum jogo, a linha simplesmente não aparece.

@@ -22,7 +22,7 @@ para caber em uma sessão de agente** — implemente UMA fase por sessão, em or
 - [ ] Fase 4 — Rival declarado + Reações
 - [ ] Fase 5 — Apostas de longo prazo
 - [x] Fase 6 — Escudo de streak + Missões da rodada — 2026-06-11
-- [ ] Fase 7 — Consenso do grupo (Early bird JÁ entregue em 2026-06-11 junto com a Fase 6)
+- [x] Fase 7 — Early bird + Consenso do grupo — 2026-06-11
 - [ ] Fase 8 — Ranking ao vivo
 - [ ] Fase 9 — Mata-mata interno
 
