@@ -20,6 +20,7 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
   const [editing, setEditing] = useState(false);
   const [home, setHome] = useState(match.homeScore ?? 0);
   const [away, setAway] = useState(match.awayScore ?? 0);
+  const [partial, setPartial] = useState(match.status === "LIVE");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -30,6 +31,7 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
         matchId: match.id,
         homeScore: home,
         awayScore: away,
+        partial,
       });
       if (result.error) setError(result.error);
       else setEditing(false);
@@ -44,6 +46,11 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
             {match.status === "FINISHED" && (
               <b className="font-num tabular ml-2 text-gold">
                 {match.homeScore}–{match.awayScore}
+              </b>
+            )}
+            {match.status === "LIVE" && match.homeScore !== null && (
+              <b className="font-num tabular ml-2 text-danger">
+                ⏱️ {match.homeScore}–{match.awayScore}
               </b>
             )}
           </p>
@@ -62,18 +69,30 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
       </div>
 
       {editing && (
-        <div className="mt-3 flex items-center justify-center gap-4">
-          <Stepper value={home} onChange={setHome} label="do mandante" />
-          <span className="font-num text-xl text-dim">×</span>
-          <Stepper value={away} onChange={setAway} label="do visitante" />
-          <button
-            type="button"
-            onClick={confirm}
-            disabled={pending}
-            className="min-h-11 rounded-xl bg-success px-4 py-2.5 text-[13px] font-bold text-night hover:opacity-90 disabled:opacity-50"
-          >
-            {pending ? "Salvando…" : "Confirmar"}
-          </button>
+        <div className="mt-3 space-y-2.5">
+          <div className="flex items-center justify-center gap-4">
+            <Stepper value={home} onChange={setHome} label="do mandante" />
+            <span className="font-num text-xl text-dim">×</span>
+            <Stepper value={away} onChange={setAway} label="do visitante" />
+            <button
+              type="button"
+              onClick={confirm}
+              disabled={pending}
+              className="min-h-11 rounded-xl bg-success px-4 py-2.5 text-[13px] font-bold text-night hover:opacity-90 disabled:opacity-50"
+            >
+              {pending ? "Salvando…" : "Confirmar"}
+            </button>
+          </div>
+          <label className="flex items-center justify-center gap-2 text-[12px] text-dim">
+            <input
+              type="checkbox"
+              checked={partial}
+              onChange={(e) => setPartial(e.target.checked)}
+              className="accent-gold"
+            />
+            ⏱️ Placar parcial — jogo ainda em andamento (alimenta o ranking
+            ao vivo)
+          </label>
         </div>
       )}
       {error && <p className="mt-2 text-center text-xs text-danger">{error}</p>}

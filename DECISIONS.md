@@ -316,3 +316,15 @@ de `TournamentResult` definido pelo admin — corrigir o resultado recalcula
 tudo (padrão #21). Entram SÓ no ranking Geral: aposta de torneio não
 pertence a rodada nenhuma, então não contamina abas de rodada, duelos nem
 prêmios. Artilheiro é texto livre comparado case-insensitive.
+
+## Fase 8 — Ranking ao vivo (2026-06-11)
+
+### 36. Placar parcial é o mesmo formulário, com checkbox
+
+Em vez de criar fluxo novo, o `setResultAction` ganhou `partial`: marcado,
+o jogo fica LIVE com o placar corrente (desmarcar e confirmar encerra como
+sempre). O quadro "Ao vivo — se terminar assim…" no ranking trata o
+parcial como final e roda o MESMO `computeStandings` — zero lógica nova de
+pontos, só projeção + setas de movimento. Atualização por polling de 60s
+(`router.refresh()` num client component mínimo); websocket seria
+overkill para um bolão de firma.

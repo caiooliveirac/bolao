@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { auth } from "@/auth";
 import { DuelList, type DuelListItem } from "@/components/ranking/duel-list";
+import { LiveBoard } from "@/components/ranking/live-board";
 import { RoundAwards } from "@/components/ranking/round-awards";
 import { computeRoundAwards } from "@/lib/awards";
 import {
@@ -223,6 +224,53 @@ export default async function RankingPage({
     : 0;
   const myRow = standings.find((r) => r.userId === session?.user.id);
 
+  // Ranking ao vivo (Fase 8): parciais de jogos LIVE tratados como finais.
+  // Reusa o motor normal — projeção é só computeStandings com mais jogos.
+  const liveMatches = allMatches.filter(
+    (m) =>
+      m.status === "LIVE" &&
+      m.homeScore !== null &&
+      m.awayScore !== null &&
+      (round === undefined || m.round === round),
+  );
+  const liveBoard = liveMatches.length
+    ? (() => {
+        const projected = computeStandings(
+          users,
+          [
+            ...rankingMatches,
+            ...liveMatches.map((m) => ({
+              id: m.id,
+              round: m.round,
+              homeScore: m.homeScore!,
+              awayScore: m.awayScore!,
+              probabilities: m.difficulty,
+            })),
+          ],
+          predictions,
+          round,
+          round === undefined
+            ? withTournament(bonusPointsByUser(bonuses))
+            : bonusPointsByUser(bonuses, round),
+        );
+        const current = new Map(standings.map((r) => [r.userId, r.position]));
+        return {
+          matches: liveMatches.map((m) => ({
+            id: m.id,
+            label: `${flag(m.homeTeam)} ${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam} ${flag(m.awayTeam)}`,
+          })),
+          moves: projected.map((p) => ({
+            userId: p.userId,
+            name: p.name,
+            fromPosition: current.get(p.userId) ?? p.position,
+            toPosition: p.position,
+            projectedTotal: p.total,
+            isMe: p.userId === session?.user.id,
+          })),
+        };
+      })()
+    : null;
+
   // Aba de rodada: prêmios (rodada completa) e duelos (placar parcial ou final).
   const roundMatches =
     round === undefined ? [] : allMatches.filter((m) => m.round === round);
@@ -310,6 +358,10 @@ export default async function RankingPage({
           ))}
         </nav>
       </div>
+
+      {liveBoard && (
+        <LiveBoard matches={liveBoard.matches} moves={liveBoard.moves} />
+      )}
 
       {podium.length > 0 && (
         <div className="flex items-end justify-center gap-3">

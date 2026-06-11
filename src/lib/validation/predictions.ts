@@ -17,4 +17,6 @@ export const setResultSchema = z.object({
   matchId: z.string().min(1),
   homeScore: goalsSchema,
   awayScore: goalsSchema,
+  /** Placar parcial: jogo segue LIVE e alimenta o ranking projetado. */
+  partial: z.boolean().optional().default(false),
 });

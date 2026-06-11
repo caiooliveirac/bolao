@@ -176,6 +176,19 @@ input:focus-visible {
   }
 }
 
+@keyframes bz-blinkk {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+.bz-blink {
+  animation: bz-blinkk 1.4s ease-in-out infinite;
+}
+
 @keyframes bz-floatk {
   0%,
   100% {

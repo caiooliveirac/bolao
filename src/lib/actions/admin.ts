@@ -22,11 +22,14 @@ async function requireAdmin() {
 /**
  * Lança (ou corrige) o resultado de um jogo. Pontos e ranking são sempre
  * derivados on-the-fly, então corrigir um placar recalcula tudo sozinho.
+ * Com `partial`, o placar é de jogo EM ANDAMENTO: status fica LIVE e o
+ * ranking projetado ("se terminar assim…") usa esse parcial.
  */
 export async function setResultAction(input: {
   matchId: string;
   homeScore: number;
   awayScore: number;
+  partial?: boolean;
 }): Promise<AdminActionResult> {
   const session = await requireAdmin();
   if (!session) return { error: "Apenas o organizador pode lançar resultados." };
@@ -35,7 +38,7 @@ export async function setResultAction(input: {
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Resultado inválido" };
   }
-  const { matchId, homeScore, awayScore } = parsed.data;
+  const { matchId, homeScore, awayScore, partial } = parsed.data;
 
   const match = await db.match.findUnique({ where: { id: matchId } });
   if (!match) return { error: "Jogo não encontrado." };
@@ -45,7 +48,7 @@ export async function setResultAction(input: {
 
   await db.match.update({
     where: { id: matchId },
-    data: { homeScore, awayScore, status: "FINISHED" },
+    data: { homeScore, awayScore, status: partial ? "LIVE" : "FINISHED" },
   });
 
   revalidateAll();

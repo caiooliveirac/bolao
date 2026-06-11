@@ -23,7 +23,7 @@ para caber em uma sessão de agente** — implemente UMA fase por sessão, em or
 - [x] Fase 5 — Apostas de longo prazo — 2026-06-11
 - [x] Fase 6 — Escudo de streak + Missões da rodada — 2026-06-11
 - [x] Fase 7 — Early bird + Consenso do grupo — 2026-06-11
-- [ ] Fase 8 — Ranking ao vivo
+- [x] Fase 8 — Ranking ao vivo — 2026-06-11
 - [ ] Fase 9 — Mata-mata interno
 
 Extra entregue fora do plano (2026-06-11): tutorial interativo dos bônus
