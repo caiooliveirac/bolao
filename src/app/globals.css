@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens — handoff Claude Design, direção "ÁLBUM 26"
+ * (design-handoff/bolao-copa-v2.jsx). Noite de estádio: verde profundo,
+ * dourado foil, números em mono tabular estilo placar de LED.
+ */
+@theme {
+  /* superfícies */
+  --color-night: #0a1812;
+  --color-pitch: #11251a;
+  --color-pitch-2: #16301f;
+  --color-line: #27543a;
+
+  /* texto */
+  --color-light: #f4f7f2;
+  --color-dim: #93ac9e;
+
+  /* destaque */
+  --color-gold: #f2ce6b;
+  --color-gold-deep: #e8b23a;
+  --color-danger: #e06a4a;
+  --color-success: #46b878;
+  --color-info: #5ba8e8;
+
+  /* raridade de badges */
+  --color-rarity-comum: #9fb4aa;
+  --color-rarity-rara: #5ba8e8;
+  --color-rarity-epica: #a67be8;
+  --color-rarity-lendaria: #e8b23a;
+
+  /* tipografia (carregada via next/font em layout.tsx) */
+  --font-display: var(--font-archivo), "Arial Narrow", sans-serif;
+  --font-body: var(--font-archivo), system-ui, sans-serif;
+  --font-num: var(--font-chakra-petch), "Courier New", monospace;
+}
+
+/* gradientes de foil holográfico do handoff (não mapeiam para utilities) */
+:root {
+  --gradient-holo: linear-gradient(
+    115deg,
+    #e8b23a,
+    #ff8a5c 22%,
+    #7bf7ff 48%,
+    #8af2a4 68%,
+    #e8b23a 90%
+  );
+  --gradient-foil-neutral: linear-gradient(135deg, #27543a, #3e7a55, #27543a);
+}
+
+body {
+  background:
+    radial-gradient(
+      1200px 500px at 50% -10%,
+      var(--color-pitch-2) 0%,
+      var(--color-night) 60%
+    )
+    var(--color-night);
+  color: var(--color-light);
+  font-family: var(--font-body);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* placar: números sempre tabulares */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

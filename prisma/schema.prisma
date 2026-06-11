@@ -1,0 +1,178 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  FINISHED
+}
+
+/// Origem dos dados do jogo (resultado/horário)
+enum MatchDataSource {
+  MANUAL
+  FOOTBALL_DATA
+  API_FOOTBALL
+}
+
+/// Origem das probabilidades de dificuldade
+enum DifficultySource {
+  MANUAL
+  ELO
+  FIFA_RANKING
+  EXTERNAL_PREDICTION
+}
+
+enum Confidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+/// Raridade visual das badges (handoff "ÁLBUM 26")
+enum BadgeRarity {
+  COMUM
+  RARA
+  EPICA
+  LENDARIA
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now())
+
+  predictions       Prediction[]
+  passwordResets    PasswordResetToken[]
+  badges            UserBadge[]
+  difficultyChanges DifficultyAuditLog[]
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Match {
+  id         String          @id @default(cuid())
+  group      String? // "A".."L" na fase de grupos
+  round      Int? // 1..3 na fase de grupos
+  homeTeam   String
+  awayTeam   String
+  venue      String?
+  kickoffAt  DateTime // sempre UTC no banco
+  status     MatchStatus     @default(SCHEDULED)
+  homeScore  Int?
+  awayScore  Int?
+  dataSource MatchDataSource @default(MANUAL)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  predictions   Prediction[]
+  difficulty    MatchDifficultySnapshot?
+  difficultyLog DifficultyAuditLog[]
+
+  @@index([kickoffAt])
+  @@index([status])
+}
+
+model Prediction {
+  id        String   @id @default(cuid())
+  userId    String
+  matchId   String
+  homeGoals Int
+  awayGoals Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, matchId])
+  @@index([matchId])
+}
+
+/// Probabilidades 1X2 do jogo, congeladas no kickoff (lockedAt).
+/// Pontuação lê SEMPRE deste snapshot — nunca direto de um provider.
+model MatchDifficultySnapshot {
+  id                 String           @id @default(cuid())
+  matchId            String           @unique
+  homeWinProbability Float
+  drawProbability    Float
+  awayWinProbability Float
+  source             DifficultySource
+  confidence         Confidence
+  lockedAt           DateTime?
+  generatedAt        DateTime         @default(now())
+  notes              String?
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+}
+
+model DifficultyAuditLog {
+  id               String   @id @default(cuid())
+  matchId          String
+  changedBy        String
+  changedAt        DateTime @default(now())
+  previousSnapshot Json
+  newSnapshot      Json
+  reason           String?
+
+  match  Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  author User  @relation(fields: [changedBy], references: [id])
+
+  @@index([matchId])
+}
+
+/// Ratings para o provider Elo/FIFA (provider 2, desligado por flag)
+model TeamRating {
+  id        String   @id @default(cuid())
+  teamName  String   @unique
+  elo       Float?
+  fifaRank  Int?
+  updatedAt DateTime @updatedAt
+}
+
+model Badge {
+  id          String      @id // slug estável, ex.: "mao-de-ouro"
+  name        String
+  description String
+  icon        String // emoji
+  rarity      BadgeRarity @default(COMUM)
+
+  users UserBadge[]
+}
+
+model UserBadge {
+  id         String    @id @default(cuid())
+  userId     String
+  badgeId    String
+  unlockedAt DateTime  @default(now())
+  notifiedAt DateTime? // notificação única de desbloqueio
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+}

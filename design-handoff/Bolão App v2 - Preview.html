@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"></meta>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"></meta>
+<title>Bolão v2 — Preview</title>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<style>html,body{margin:0;padding:0;background:#0A1812;}</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* aviso benigno do navegador (não é erro do app) */
+window.addEventListener("error", function (e) {
+  if (e.message && e.message.indexOf("ResizeObserver loop") !== -1) e.stopImmediatePropagation();
+}, true);
+</script>
+<script>
+/* ============================================================
+   HARNESS DE PREVIEW — simula o ambiente de artifact do Claude:
+   window.storage em memória + dados de demonstração + stubs de
+   lucide-react. O deliverable real é bolao-copa-v2.jsx (intacto).
+   ============================================================ */
+(function () {
+  const now = Date.now();
+  const hrs = (n) => new Date(now + n * 3600 * 1000).toISOString();
+  const demoMatches = [
+    { id: "wc07", round: 1, group: "C", home: "Haiti", away: "Escócia", venue: "Boston", kickoff: hrs(-30), finished: true, scoreHome: 0, scoreAway: 1 },
+    { id: "wc01", round: 1, group: "A", home: "México", away: "África do Sul", venue: "Cidade do México", kickoff: hrs(-27), finished: true, scoreHome: 2, scoreAway: 1 },
+    { id: "wc02", round: 1, group: "A", home: "Coreia do Sul", away: "Rep. Tcheca", venue: "Guadalajara", kickoff: hrs(-20), finished: true, scoreHome: 0, scoreAway: 2 },
+    { id: "wc03", round: 1, group: "B", home: "Canadá", away: "Bósnia", venue: "Toronto", kickoff: hrs(-16), finished: true, scoreHome: 2, scoreAway: 0 },
+    { id: "wc08", round: 1, group: "D", home: "Austrália", away: "Turquia", venue: "Vancouver", kickoff: hrs(-12), finished: true, scoreHome: 1, scoreAway: 1 },
+    { id: "wc09", round: 1, group: "E", home: "Alemanha", away: "Curaçao", venue: "Houston", kickoff: hrs(-8), finished: true, scoreHome: 3, scoreAway: 0 },
+    { id: "wc10", round: 1, group: "F", home: "Holanda", away: "Japão", venue: "Dallas", kickoff: hrs(-4), finished: true, scoreHome: 2, scoreAway: 1 },
+    { id: "wc04", round: 1, group: "D", home: "Estados Unidos", away: "Paraguai", venue: "Los Angeles", kickoff: hrs(26), finished: false, scoreHome: null, scoreAway: null },
+    { id: "wc05", round: 1, group: "B", home: "Catar", away: "Suíça", venue: "San Francisco", kickoff: hrs(30), finished: false, scoreHome: null, scoreAway: null },
+    { id: "wc06", round: 1, group: "C", home: "Brasil", away: "Marrocos", venue: "Nova York/NJ", kickoff: hrs(50), finished: false, scoreHome: null, scoreAway: null },
+  ];
+  const demoUsers = {
+    "rafa@demo.com": { name: "Rafa Lima", email: "rafa@demo.com", joinedAt: hrs(-60), avatar: { mascot: "craque", shirt: "#F2C53D" } },
+    "bea@demo.com": { name: "Bea Souza", email: "bea@demo.com", joinedAt: hrs(-58), avatar: { mascot: "goleiro", shirt: "#3D7BD9" } },
+    "dudu@demo.com": { name: "Dudu Castro", email: "dudu@demo.com", joinedAt: hrs(-55), avatar: { mascot: "tecnico", shirt: "#3DA66B" } },
+    "marina@demo.com": { name: "Marina Paz", email: "marina@demo.com", joinedAt: hrs(-50), avatar: { mascot: "torcida", shirt: "#8A6BD9" } },
+  };
+  const P = (h, a) => ({ h, a, ts: hrs(-40) });
+  const demoPreds = {
+    "rafa@demo.com": { wc07: P(2, 1), wc01: P(2, 1), wc02: P(0, 2), wc03: P(1, 0), wc08: P(1, 1), wc09: P(2, 0), wc10: P(2, 1), wc04: P(1, 1), wc05: P(0, 2), wc06: P(3, 1) },
+    "bea@demo.com": { wc01: P(1, 1), wc02: P(0, 1), wc03: P(2, 0), wc08: P(2, 1), wc10: P(1, 0) },
+    "dudu@demo.com": { wc07: P(0, 1), wc01: P(2, 0), wc02: P(1, 2), wc09: P(3, 0), wc06: P(2, 0) },
+    "marina@demo.com": { wc01: P(3, 1), wc02: P(0, 2), wc03: P(1, 1), wc10: P(2, 1), wc06: P(1, 1) },
+  };
+  const shared = {
+    users: JSON.stringify(demoUsers),
+    matches: JSON.stringify(demoMatches),
+    predictions: JSON.stringify(demoPreds),
+    config: JSON.stringify({ adminEmail: "rafa@demo.com", pin: "1234" }),
+  };
+  const priv = {
+    session: JSON.stringify("rafa@demo.com"),
+    badgesSeen: JSON.stringify(["mao", "chamas", "consistente"]),
+  };
+  window.storage = {
+    async get(key, isShared = true) {
+      const m = isShared ? shared : priv;
+      return key in m ? { key, value: m[key] } : null;
+    },
+    async set(key, value, isShared = true) {
+      (isShared ? shared : priv)[key] = value;
+      return true;
+    },
+  };
+})();
+</script>
+<script>
+/* stubs de lucide-react (o artifact real usa a lib de verdade) */
+(function () {
+  const mk = (g) => function IconStub(props) {
+    props = props || {};
+    return React.createElement("span", {
+      style: { fontSize: (props.size || 14) + "px", lineHeight: 1, display: "inline-block" },
+      "aria-hidden": "true",
+    }, g);
+  };
+  Object.assign(window, {
+    Trophy: mk("🏆"), Lock: mk("🔒"), Check: mk("✓"), X: mk("✕"), Shield: mk("🛡️"),
+    LogOut: mk("⏏"), RefreshCw: mk("⟳"), Calendar: mk("🗓"), Download: mk("⬇"),
+    Trash2: mk("🗑"), ChevronDown: mk("▾"), ChevronUp: mk("▴"), Settings: mk("⚙"),
+    Star: mk("★"), Pencil: mk("✎"),
+    useState: React.useState, useEffect: React.useEffect,
+    useMemo: React.useMemo, useCallback: React.useCallback,
+  });
+})();
+</script>
+<script>
+/* carrega bolao-copa-v2.jsx, remove imports/export e renderiza */
+(async function () {
+  try {
+    const src = await fetch("bolao-copa-v2.jsx").then((r) => r.text());
+    const stripped = src
+      .replace(/^import[\s\S]*?from\s+"[^"]+";/gm, "")
+      .replace("export default function App", "function App");
+    const code = Babel.transform(stripped, { presets: ["react"] }).code;
+    new Function("React", code + "\nwindow.__BolaoApp = App;")(React);
+    ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(window.__BolaoApp));
+  } catch (e) {
+    document.getElementById("root").innerHTML =
+      '<pre style="color:#E06A4A;padding:20px;white-space:pre-wrap;font-size:12px">' + (e && e.message) + "</pre>";
+    console.error(e);
+  }
+})();
+</script>
+</body>
+</html>

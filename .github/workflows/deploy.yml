@@ -1,0 +1,99 @@
+# CI → Deploy — mesmo padrão validado em caiooliveirac/plantoes e
+# caiooliveirac/Transportes-samu: o deploy roda num runner self-hosted
+# que É a EC2 de produção; não há SSH a partir do GitHub. O job de
+# deploy só liga quando a var de repositório DEPLOY_ENABLED=1 existir
+# (será criada na Fase 6, junto com o registro do runner "bolao").
+
+name: CI → Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Só um deploy por vez na mesma branch — push novo cancela job em vôo.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ────────────────────────────────────────────────────────────────────
+  # Gate rápido: lint, typecheck, build e testes. Roda em runner do
+  # GitHub para não depender da EC2 (e não competir com produção).
+  # ────────────────────────────────────────────────────────────────────
+  gate:
+    name: lint · typecheck · build · test
+    runs-on: ubuntu-latest
+    env:
+      # O gate não toca banco: client Prisma é gerado sem conexão e o
+      # build pula a validação de env (não há .env no runner).
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      SKIP_ENV_VALIDATION: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+  # ────────────────────────────────────────────────────────────────────
+  # Deploy: push em main após gate verde. O runner self-hosted é a EC2;
+  # o "deploy" é rodar o script local que faz pull, install, migrate,
+  # build, reload no PM2 e health check.
+  # ────────────────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy to production
+    needs: gate
+    runs-on: [self-hosted, bolao]
+    if: >-
+      vars.DEPLOY_ENABLED == '1' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run deploy script
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+        run: bash scripts/deploy-production.sh
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Deploy"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| **Commit** | \`${{ github.sha }}\` |"
+            echo "| **Branch** | \`${{ github.ref_name }}\` |"
+            echo "| **Actor** | @${{ github.actor }} |"
+            echo "| **Public**  | https://bolao.mnrs.com.br |"
+          } >> "$GITHUB_STEP_SUMMARY"
