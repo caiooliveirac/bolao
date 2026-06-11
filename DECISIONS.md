@@ -89,6 +89,36 @@ mensagem com ou sem conta. Sem SMTP_HOST, o email cai no console (dev).
 Sem senha de admin hardcoded no repo: o organizador se cadastra normalmente
 e roda `pnpm tsx scripts/make-admin.ts <email>` no servidor (uma vez).
 
+## Fase 3 — Core do jogo (2026-06-11)
+
+### 13. Pontos nunca persistidos — tudo on-the-fly
+
+`scorePrediction` (SPEC §4, literal) e `computeStandings` derivam pontos e
+ranking dos dados crus a cada leitura. Consequência deliberada: corrigir um
+resultado lançado errado recalcula tudo sozinho — por isso o admin tem
+"Corrigir" sem fluxo especial. Escala é um não-problema (≤72 jogos ×
+dezenas de usuários); materialização só se algum dia medir lento.
+
+### 14. Lock de palpite: status ≠ SCHEDULED OU kickoff passado
+
+`isMatchLocked` trava no que vier primeiro. O client recebe o flag apenas
+para desenhar a UI; a regra roda de novo dentro de `savePredictionAction`
+com o relógio do servidor (SPEC §6: jamais confiar no client).
+
+### 15. Palpites alheios nunca saem do servidor antes do kickoff
+
+Não é CSS nem filtro no client: a query de "palpites da galera" só inclui
+jogos travados. Antes do kickoff o HTML/payload simplesmente não contém os
+dados (verificado por E2E com dois usuários).
+
+### 16. pnpm 11 em todo o pipeline (Homebrew atualizou no meio da Fase 3)
+
+O pnpm 11 introduziu `allowBuilds` (substitui onlyBuiltDependencies) e a
+política `minimumReleaseAge` de supply-chain, que rejeitou o lockfile
+gerado pelo pnpm 10. Lockfile regenerado sob as políticas novas (exceção
+registrada para @types/nodemailer@7.0.12); CI alinhado em pnpm 11 — mesma
+major da EC2 (11.12).
+
 ### 7. Datas sempre UTC no banco
 
 `WC_SEED` mantém os horários de Brasília do protótipo (legibilidade), e

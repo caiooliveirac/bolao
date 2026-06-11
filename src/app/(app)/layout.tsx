@@ -32,6 +32,12 @@ export default async function AppLayout({
             Jogos
           </Link>
           <Link
+            href="/ranking"
+            className="rounded-lg border border-line px-3 py-2 text-dim hover:text-light"
+          >
+            Ranking
+          </Link>
+          <Link
             href="/conta"
             className="rounded-lg border border-line px-3 py-2 text-dim hover:text-light"
           >

@@ -43,6 +43,7 @@ export default auth((req) => {
 export const config = {
   matcher: [
     "/jogos/:path*",
+    "/ranking/:path*",
     "/conta/:path*",
     "/admin/:path*",
     "/entrar",

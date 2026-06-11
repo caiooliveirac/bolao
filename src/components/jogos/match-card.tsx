@@ -1,0 +1,179 @@
+"use client";
+
+import { useState, useTransition } from "react";
+
+import { LocalTime } from "@/components/ui/local-time";
+import { Stepper } from "@/components/ui/stepper";
+import { savePredictionAction } from "@/lib/actions/predictions";
+
+import type { MatchView } from "./types";
+
+export function MatchCard({ match }: { match: MatchView }) {
+  const [home, setHome] = useState(match.myPrediction?.homeGoals ?? 0);
+  const [away, setAway] = useState(match.myPrediction?.awayGoals ?? 0);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showOthers, setShowOthers] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  const dirty =
+    !match.myPrediction ||
+    match.myPrediction.homeGoals !== home ||
+    match.myPrediction.awayGoals !== away;
+
+  const save = () =>
+    startTransition(async () => {
+      setError(null);
+      const result = await savePredictionAction({
+        matchId: match.id,
+        homeGoals: home,
+        awayGoals: away,
+      });
+      if (result.error) setError(result.error);
+      else {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 1800);
+      }
+    });
+
+  return (
+    <article
+      className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br from-pitch to-night p-4 ${
+        match.myBreakdown && match.myTotal !== null && match.myTotal >= 10
+          ? "border-gold/60"
+          : "border-line"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold tracking-wider uppercase">
+        <span className="rounded-full border border-line px-2.5 py-1 text-dim">
+          {match.group ? `Grupo ${match.group} · ` : ""}
+          <LocalTime iso={match.kickoffISO} />
+        </span>
+        {match.status === "FINISHED" ? (
+          <span className="rounded-full bg-gold px-2.5 py-1 text-night">
+            Encerrado {match.homeScore}–{match.awayScore}
+          </span>
+        ) : match.locked ? (
+          <span className="rounded-full border border-danger/60 px-2.5 py-1 text-danger">
+            🔒 Palpites travados
+          </span>
+        ) : (
+          <span className="rounded-full border border-success/60 px-2.5 py-1 text-success">
+            Aberto
+          </span>
+        )}
+      </div>
+      {match.venue && (
+        <p className="mt-1 text-[11px] text-dim">📍 {match.venue}</p>
+      )}
+
+      <div className="mt-3 grid grid-cols-[1fr_auto_auto_auto_1fr] items-center gap-2.5">
+        <div className="text-right">
+          <div className="text-3xl leading-tight">{match.homeFlag}</div>
+          <div className="font-display text-base font-bold tracking-wide text-light uppercase">
+            {match.homeTeam}
+          </div>
+        </div>
+        <Stepper
+          value={home}
+          onChange={setHome}
+          disabled={match.locked}
+          label={`de ${match.homeTeam}`}
+        />
+        <span className="font-num px-0.5 text-xl text-dim">×</span>
+        <Stepper
+          value={away}
+          onChange={setAway}
+          disabled={match.locked}
+          label={`de ${match.awayTeam}`}
+        />
+        <div>
+          <div className="text-3xl leading-tight">{match.awayFlag}</div>
+          <div className="font-display text-base font-bold tracking-wide text-light uppercase">
+            {match.awayTeam}
+          </div>
+        </div>
+      </div>
+
+      {!match.locked && (
+        <div className="mt-3 flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            onClick={save}
+            disabled={pending || (!dirty && !!match.myPrediction)}
+            className={`min-h-11 rounded-xl px-6 py-2.5 text-[13px] font-semibold transition-colors ${
+              dirty
+                ? "bg-gold text-night hover:opacity-90"
+                : "bg-pitch-2 text-dim"
+            }`}
+          >
+            {pending
+              ? "Salvando…"
+              : saved
+                ? "Palpite salvo ✓"
+                : match.myPrediction
+                  ? dirty
+                    ? "Atualizar palpite"
+                    : "Palpite registrado"
+                  : "Confirmar palpite"}
+          </button>
+          {error && <p className="text-xs text-danger">{error}</p>}
+        </div>
+      )}
+
+      {match.myBreakdown && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-night/60 px-3 py-2.5">
+          <p className="text-[12.5px] text-dim">
+            {match.myBreakdown.slice(0, -1).join(" · ")}
+          </p>
+          <p
+            className={`font-num tabular text-lg font-bold ${
+              (match.myTotal ?? 0) > 0 ? "text-gold" : "text-danger"
+            }`}
+          >
+            +{match.myTotal}
+          </p>
+        </div>
+      )}
+
+      {match.locked && (
+        <div className="mt-2.5">
+          <button
+            type="button"
+            onClick={() => setShowOthers((v) => !v)}
+            className="min-h-11 text-xs text-dim hover:text-light"
+          >
+            {showOthers ? "▴" : "▾"} Palpites da galera ({match.others.length})
+          </button>
+          {showOthers && (
+            <ul className="mt-1.5 space-y-1.5">
+              {match.others.length === 0 && (
+                <li className="text-xs text-dim">
+                  Ninguém mais palpitou neste jogo.
+                </li>
+              )}
+              {match.others.map((o, i) => (
+                <li
+                  key={i}
+                  className="flex items-center justify-between rounded-lg bg-pitch-2 px-3 py-1.5 text-[12.5px] text-light"
+                >
+                  <span>{o.name}</span>
+                  <span className="font-num tabular text-dim">
+                    {o.homeGoals}×{o.awayGoals}
+                    {o.total !== null && (
+                      <b
+                        className={`ml-2 ${o.total > 0 ? "text-gold" : "text-danger"}`}
+                      >
+                        +{o.total}
+                      </b>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}

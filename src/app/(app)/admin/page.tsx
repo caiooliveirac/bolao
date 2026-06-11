@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { ResultForm, type AdminMatchView } from "@/components/admin/result-form";
 import { db } from "@/lib/db";
+import { flag } from "@/lib/wc2026";
 
 export const metadata: Metadata = { title: "Admin — Bolão da Copa 2026" };
 
@@ -11,37 +13,75 @@ export default async function AdminPage() {
   const session = await auth();
   if (session?.user?.role !== "ADMIN") redirect("/jogos");
 
-  const [users, matches] = await Promise.all([
+  const now = new Date();
+  const [users, matchesTotal, started] = await Promise.all([
     db.user.count(),
     db.match.count(),
+    db.match.findMany({
+      where: { kickoffAt: { lte: now } },
+      orderBy: { kickoffAt: "desc" },
+      include: { _count: { select: { predictions: true } } },
+    }),
   ]);
 
+  const pendentes = started.filter((m) => m.status !== "FINISHED").length;
+
+  const views: AdminMatchView[] = started.map((m) => ({
+    id: m.id,
+    label: `${flag(m.homeTeam)} ${m.homeTeam} × ${m.awayTeam} ${flag(m.awayTeam)}`,
+    kickoffISO: m.kickoffAt.toISOString(),
+    status: m.status,
+    homeScore: m.homeScore,
+    awayScore: m.awayScore,
+    predictionsCount: m._count.predictions,
+  }));
+
   return (
-    <main className="space-y-4">
+    <main className="space-y-5">
       <h1 className="font-display text-lg font-bold tracking-wide text-gold uppercase">
         Painel do organizador
       </h1>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-line bg-pitch p-4 text-center">
-          <p className="font-num tabular text-3xl font-bold text-light">
-            {users}
-          </p>
-          <p className="text-[11px] tracking-wide text-dim uppercase">
-            Participantes
-          </p>
-        </div>
-        <div className="rounded-2xl border border-line bg-pitch p-4 text-center">
-          <p className="font-num tabular text-3xl font-bold text-light">
-            {matches}
-          </p>
-          <p className="text-[11px] tracking-wide text-dim uppercase">
-            Jogos na tabela
-          </p>
-        </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          [users, "Participantes"],
+          [matchesTotal, "Jogos na tabela"],
+          [pendentes, "Resultados pendentes"],
+        ].map(([value, label]) => (
+          <div
+            key={label}
+            className="rounded-2xl border border-line bg-pitch p-4 text-center"
+          >
+            <p className="font-num tabular text-3xl font-bold text-light">
+              {value}
+            </p>
+            <p className="text-[11px] tracking-wide text-dim uppercase">
+              {label}
+            </p>
+          </div>
+        ))}
       </div>
+
+      <section>
+        <h2 className="font-display mb-3 text-sm font-bold tracking-wide text-light uppercase">
+          Lançar resultados
+        </h2>
+        {views.length === 0 ? (
+          <p className="text-[13px] text-dim">
+            Nenhum jogo começou ainda — resultados só podem ser lançados após
+            o kickoff.
+          </p>
+        ) : (
+          <ul className="space-y-2.5">
+            {views.map((m) => (
+              <ResultForm key={m.id} match={m} />
+            ))}
+          </ul>
+        )}
+      </section>
+
       <p className="text-[13px] text-dim">
-        CRUD de jogos, resultados, dificuldade e audit log chegam nas Fases 3
-        e 4.
+        Dificuldade dos jogos, audit log e export CSV chegam na Fase 4.
       </p>
     </main>
   );
