@@ -65,7 +65,7 @@ export default async function JogosPage() {
   const otherPredictions = lockedIds.length
     ? await db.prediction.findMany({
         where: { matchId: { in: lockedIds }, NOT: { userId } },
-        include: { user: { select: { name: true } } },
+        include: { user: { select: { name: true } }, reactions: true },
         orderBy: { user: { name: "asc" } },
       })
     : [];
@@ -99,6 +99,7 @@ export default async function JogosPage() {
 
     const others: OtherPredictionView[] = locked
       ? (othersByMatch.get(m.id) ?? []).map((p) => ({
+          predictionId: p.id,
           name: p.user.name,
           homeGoals: p.homeGoals,
           awayGoals: p.awayGoals,
@@ -107,6 +108,11 @@ export default async function JogosPage() {
             ? scorePrediction(p, result, m.difficulty, { double: p.isDouble })
                 .total
             : null,
+          reactions: [...Map.groupBy(p.reactions, (r) => r.emoji)]
+            .map(([emoji, rs]) => ({ emoji, count: rs.length }))
+            .sort((a, b) => b.count - a.count),
+          myReaction:
+            p.reactions.find((r) => r.userId === userId)?.emoji ?? null,
         }))
       : [];
 

@@ -9,6 +9,7 @@ import {
   MISSION_POINTS,
   missionForRound,
 } from "@/lib/bonuses";
+import { setRivalFormAction } from "@/lib/actions/social";
 import { db } from "@/lib/db";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { SHIELD_MAX } from "@/lib/gamification";
@@ -32,14 +33,30 @@ export default async function MeuJogoPage() {
     ? [...ctx.standings].reverse().find((r) => r.position < myRow.position)
     : null;
 
-  const [unnotified, catalog, myBadges, matches] = await Promise.all([
+  const [unnotified, catalog, myBadges, matches, me] = await Promise.all([
     syncUserBadges(userId, stats, ctx.social),
     db.badge.findMany(),
     db.userBadge.findMany({ where: { userId } }),
     db.match.findMany({
       where: { id: { in: stats.history.map((h) => h.matchId) } },
     }),
+    db.user.findUnique({
+      where: { id: userId },
+      select: { rivalId: true, groupId: true },
+    }),
   ]);
+
+  const groupMembers = me?.groupId
+    ? await db.user.findMany({
+        where: { groupId: me.groupId, NOT: { id: userId } },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      })
+    : [];
+  const rivalRow = me?.rivalId
+    ? ctx.standings.find((r) => r.userId === me.rivalId) ?? null
+    : null;
+  const rivalDelta = rivalRow ? (myRow?.total ?? 0) - rivalRow.total : 0;
 
   const unlockedIds = new Set(myBadges.map((b) => b.badgeId));
   const matchById = new Map(matches.map((m) => [m.id, m]));
@@ -135,6 +152,65 @@ export default async function MeuJogoPage() {
           </div>
         ))}
       </section>
+
+      {groupMembers.length > 0 && (
+        <section className="bz-in rounded-2xl border border-line bg-pitch p-4">
+          <h2 className="font-display mb-2.5 text-sm font-bold tracking-wide text-light uppercase">
+            🎯 Rivalidade
+          </h2>
+          {rivalRow ? (
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="text-[13px] text-light">
+                Perseguindo <b>{rivalRow.name}</b>
+                <span className="ml-1 text-[11px] text-dim">
+                  ({rivalRow.total} pts)
+                </span>
+              </p>
+              <p
+                className={`font-num tabular bz-pop text-base font-bold ${
+                  rivalDelta > 0
+                    ? "text-success"
+                    : rivalDelta < 0
+                      ? "text-danger"
+                      : "text-gold"
+                }`}
+              >
+                {rivalDelta > 0
+                  ? `+${rivalDelta} na frente 😎`
+                  : rivalDelta < 0
+                    ? `${rivalDelta} atrás 😤`
+                    : "empate 🤝"}
+              </p>
+            </div>
+          ) : (
+            <p className="mb-3 text-[12.5px] text-dim">
+              Escolha alguém do grupo para perseguir — só você vê (ninguém é
+              avisado 🤫).
+            </p>
+          )}
+          <form action={setRivalFormAction} className="flex items-center gap-2">
+            <select
+              name="rivalId"
+              key={me?.rivalId ?? "none"}
+              defaultValue={me?.rivalId ?? ""}
+              className="min-h-9 flex-1 rounded-xl border border-line bg-night px-3 text-[12.5px] text-light"
+            >
+              <option value="">— sem rival</option>
+              {groupMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              className="min-h-9 rounded-xl border border-line px-3.5 text-[12px] font-semibold text-dim hover:border-gold/50 hover:text-gold"
+            >
+              {rivalRow ? "Trocar" : "Definir"}
+            </button>
+          </form>
+        </section>
+      )}
 
       <section className="rounded-2xl border border-line bg-pitch p-4">
         <h2 className="font-display mb-2.5 text-sm font-bold tracking-wide text-light uppercase">

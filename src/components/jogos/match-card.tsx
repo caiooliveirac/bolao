@@ -5,10 +5,12 @@ import { useState, useTransition } from "react";
 import { LocalTime } from "@/components/ui/local-time";
 import { Stepper } from "@/components/ui/stepper";
 import { savePredictionAction } from "@/lib/actions/predictions";
+import { reactToPredictionAction } from "@/lib/actions/social";
 import { exactScoreProbability } from "@/lib/probability";
+import { REACTION_EMOJIS } from "@/lib/reactions";
 import { getRarityBonus, outcomeOf } from "@/lib/scoring";
 
-import type { MatchView } from "./types";
+import type { MatchView, OtherPredictionView } from "./types";
 
 const pct = (v: number) => (v < 0.01 ? "<1%" : `${Math.round(v * 100)}%`);
 
@@ -43,6 +45,58 @@ function predictionHint(
     phrase,
     exact: exactScoreProbability(lambdas.home, lambdas.away, homeGoals, awayGoals),
   };
+}
+
+/**
+ * Reações ao palpite alheio (pós-kickoff): contadores + paleta. Repetir o
+ * próprio emoji desfaz (toggle) — regra espelhada no servidor.
+ */
+function ReactionRow({ other }: { other: OtherPredictionView }) {
+  const [pending, startTransition] = useTransition();
+  const react = (emoji: string) =>
+    startTransition(async () => {
+      await reactToPredictionAction({
+        predictionId: other.predictionId,
+        emoji,
+      });
+    });
+
+  return (
+    <span className="flex items-center gap-1">
+      {REACTION_EMOJIS.map((emoji) => {
+        const count =
+          other.reactions.find((r) => r.emoji === emoji)?.count ?? 0;
+        const mine = other.myReaction === emoji;
+        return (
+          <button
+            key={emoji}
+            type="button"
+            disabled={pending}
+            onClick={() => react(emoji)}
+            aria-pressed={mine}
+            title={mine ? "Tirar reação" : `Reagir com ${emoji}`}
+            className={`min-h-7 rounded-full px-1.5 text-[13px] transition-transform hover:scale-125 ${
+              mine
+                ? "bz-pop bg-gold/20 ring-1 ring-gold/60"
+                : count > 0
+                  ? "bg-pitch"
+                  : "opacity-35 grayscale hover:opacity-100 hover:grayscale-0"
+            }`}
+          >
+            {emoji}
+            {count > 0 && (
+              <b
+                key={count}
+                className="bz-pop font-num ml-0.5 align-middle text-[10.5px] text-dim"
+              >
+                {count}
+              </b>
+            )}
+          </button>
+        );
+      })}
+    </span>
+  );
 }
 
 export function MatchCard({ match }: { match: MatchView }) {
@@ -250,25 +304,30 @@ export function MatchCard({ match }: { match: MatchView }) {
                   Ninguém mais palpitou neste jogo.
                 </li>
               )}
-              {match.others.map((o, i) => (
+              {match.others.map((o) => (
                 <li
-                  key={i}
-                  className="flex items-center justify-between rounded-lg bg-pitch-2 px-3 py-1.5 text-[12.5px] text-light"
+                  key={o.predictionId}
+                  className="rounded-lg bg-pitch-2 px-3 py-1.5 text-[12.5px] text-light"
                 >
-                  <span>
-                    {o.name}
-                    {o.isDouble && <span className="ml-1 text-gold">⚡</span>}
-                  </span>
-                  <span className="font-num tabular text-dim">
-                    {o.homeGoals}×{o.awayGoals}
-                    {o.total !== null && (
-                      <b
-                        className={`ml-2 ${o.total > 0 ? "text-gold" : "text-danger"}`}
-                      >
-                        +{o.total}
-                      </b>
-                    )}
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span>
+                      {o.name}
+                      {o.isDouble && <span className="ml-1 text-gold">⚡</span>}
+                    </span>
+                    <span className="font-num tabular text-dim">
+                      {o.homeGoals}×{o.awayGoals}
+                      {o.total !== null && (
+                        <b
+                          className={`ml-2 ${o.total > 0 ? "text-gold" : "text-danger"}`}
+                        >
+                          +{o.total}
+                        </b>
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-1">
+                    <ReactionRow other={o} />
+                  </div>
                 </li>
               ))}
             </ul>

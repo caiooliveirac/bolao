@@ -290,3 +290,16 @@ placar do duelo usa o MESMO total da aba da rodada (bônus inclusos) e só
 declara vencedor com a rodada completa; empate fica empate (sem critério de
 desempate — duelo é zoeira, não mata-mata). Badge Duelista (ÉPICA): 3
 vitórias seguidas; empate ou derrota zera a sequência.
+
+## Fase 4 — Rival e Reações (2026-06-11)
+
+### 34. Rivalidade é unilateral e silenciosa; reação é 1 por palpite
+
+`User.rivalId` (self-relation, SetNull): perseguição que só o dono vê —
+notificar o alvo mataria a graça e criaria fricção social. Rival precisa
+ser do MESMO grupo (validado na action). Reações (`PredictionReaction`,
+unique por palpite+usuário) usam paleta fechada (😂 🔥 🦓 🤡 👏 em
+src/lib/reactions.ts — módulo separado porque arquivo "use server" só
+exporta funções) e seguem a regra do lock: só após o kickoff, nunca no
+próprio palpite; repetir o emoji desfaz (toggle). Validação inteira no
+servidor — o client só desenha.

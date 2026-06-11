@@ -1,11 +1,17 @@
 /** DTOs serializáveis montados no servidor para a lista de jogos. */
 
 export interface OtherPredictionView {
+  /** Id do palpite — alvo das reações (só existe pós-kickoff). */
+  predictionId: string;
   name: string;
   homeGoals: number;
   awayGoals: number;
   isDouble: boolean;
   total: number | null;
+  /** Reações agregadas, maiores primeiro. */
+  reactions: Array<{ emoji: string; count: number }>;
+  /** Minha reação neste palpite (null = nenhuma). */
+  myReaction: string | null;
 }
 
 export interface MatchView {
