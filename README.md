@@ -87,7 +87,7 @@ Pendências conhecidas:
   da Copa).
 - **Email em produção** — SES/SMTP definitivo (hoje depende de SMTP_* no
   `.env.production`; sem isso, email cai no console).
-- **Checklist de produção** — conferir na EC2: timers
-  `bolao-remind.timer` e `bolao-sync-difficulty.timer` habilitados e
-  `DIFFICULTY_ELO_ENABLED=1` no `.env.production`
-  (ver [deploy/README.md](deploy/README.md)).
+
+Verificado em produção em 2026-06-11: os 3 timers systemd ativos e
+`DIFFICULTY_ELO_ENABLED=1` no `.env.production`
+(ver [deploy/README.md](deploy/README.md)).
