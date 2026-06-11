@@ -6,6 +6,7 @@ import {
   DifficultyForm,
   type AdminDifficultyView,
 } from "@/components/admin/difficulty-form";
+import { ManageGroups } from "@/components/admin/manage-groups";
 import { ManageMatches } from "@/components/admin/manage-matches";
 import { ResultForm, type AdminMatchView } from "@/components/admin/result-form";
 import { db } from "@/lib/db";
@@ -19,9 +20,13 @@ export default async function AdminPage() {
   if (session?.user?.role !== "ADMIN") redirect("/jogos");
 
   const now = new Date();
-  const [users, matchesTotal, started, allMatches, auditLog] =
+  const [allUsers, groups, matchesTotal, started, allMatches, auditLog] =
     await Promise.all([
-      db.user.count(),
+      db.user.findMany({
+        select: { id: true, name: true, email: true, groupId: true },
+        orderBy: { name: "asc" },
+      }),
+      db.group.findMany({ orderBy: { createdAt: "asc" } }),
       db.match.count(),
       db.match.findMany({
         where: { kickoffAt: { lte: now } },
@@ -42,6 +47,7 @@ export default async function AdminPage() {
       }),
     ]);
 
+  const usersTotal = allUsers.length;
   const pendentes = started.filter((m) => m.status !== "FINISHED").length;
 
   const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -76,7 +82,7 @@ export default async function AdminPage() {
 
       <div className="grid grid-cols-3 gap-3">
         {[
-          [users, "Participantes"],
+          [usersTotal, "Participantes"],
           [matchesTotal, "Jogos na tabela"],
           [pendentes, "Resultados pendentes"],
         ].map(([value, label]) => (
@@ -93,6 +99,17 @@ export default async function AdminPage() {
           </div>
         ))}
       </div>
+
+      <section>
+        <h2 className="font-display mb-3 text-sm font-bold tracking-wide text-light uppercase">
+          Ecossistemas
+        </h2>
+        <p className="mb-3 text-[12px] text-dim">
+          Crie grupos e arraste os participantes. Cada grupo vê só o próprio
+          ranking.
+        </p>
+        <ManageGroups initialGroups={groups} initialUsers={allUsers} />
+      </section>
 
       <section>
         <h2 className="font-display mb-3 text-sm font-bold tracking-wide text-light uppercase">

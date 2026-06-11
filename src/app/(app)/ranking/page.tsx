@@ -29,8 +29,24 @@ export default async function RankingPage({
   // Pontuação lê do snapshot travado — garante o lazy lock antes.
   await lockDueSnapshots();
 
+  const isAdmin = session?.user?.role === "ADMIN";
+
+  // Descobre o grupo do usuário para filtrar o ranking.
+  const currentUser = isAdmin
+    ? null
+    : await db.user.findUnique({
+        where: { id: session!.user.id },
+        select: { groupId: true, group: { select: { name: true } } },
+      });
+
+  const usersWhere = isAdmin
+    ? {}
+    : currentUser?.groupId
+      ? { groupId: currentUser.groupId }
+      : { id: session!.user.id };
+
   const [users, finished, predictions, userBadges] = await Promise.all([
-    db.user.findMany({ select: { id: true, name: true } }),
+    db.user.findMany({ where: usersWhere, select: { id: true, name: true } }),
     db.match.findMany({
       where: { status: "FINISHED", homeScore: { not: null } },
       include: { difficulty: true },
@@ -89,12 +105,28 @@ export default async function RankingPage({
   const podium = standings.filter((r) => r.played > 0).slice(0, 3);
   const rest = standings.filter((r) => !podium.includes(r));
 
+  const groupLabel = isAdmin
+    ? null
+    : currentUser?.group?.name ?? null;
+
   return (
     <main className="space-y-5">
+      {!isAdmin && !currentUser?.groupId && (
+        <p className="rounded-xl border border-line bg-pitch px-4 py-3 text-[12.5px] text-dim">
+          Você ainda não foi adicionado a um grupo. Entre em contato com o
+          organizador para aparecer no ranking completo.
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-lg font-bold tracking-wide text-light uppercase">
-          Ranking
-        </h1>
+        <div>
+          <h1 className="font-display text-lg font-bold tracking-wide text-light uppercase">
+            Ranking
+          </h1>
+          {groupLabel && (
+            <p className="text-[11px] text-dim">{groupLabel}</p>
+          )}
+        </div>
         <nav className="flex gap-1.5">
           {[
             { label: "Geral", href: "/ranking", active: round === undefined },

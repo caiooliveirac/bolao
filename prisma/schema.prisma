@@ -47,18 +47,30 @@ enum BadgeRarity {
   LENDARIA
 }
 
+model Group {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  members User[]
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
   email        String   @unique
   passwordHash String
   role         Role     @default(USER)
+  groupId      String?
   createdAt    DateTime @default(now())
 
+  group             Group?              @relation(fields: [groupId], references: [id], onDelete: SetNull)
   predictions       Prediction[]
   passwordResets    PasswordResetToken[]
   badges            UserBadge[]
   difficultyChanges DifficultyAuditLog[]
+
+  @@index([groupId])
 }
 
 model PasswordResetToken {
