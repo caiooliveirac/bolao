@@ -31,6 +31,9 @@ pnpm dev                      # http://localhost:3000
 
 Qualidade: `pnpm lint` · `pnpm typecheck` · `pnpm test`
 
+Primeiro admin: cadastre-se normalmente em `/cadastro` e rode
+`pnpm tsx scripts/make-admin.ts seu@email.com`.
+
 ## Estrutura
 
 ```
@@ -57,7 +60,7 @@ pm2 reload → health check).
 ## Fases
 
 1. ✅ Scaffold (repo, schema, migrations, seed, CI)
-2. Auth completa (cadastro, login, reset por email, roles)
+2. ✅ Auth completa (cadastro, login, reset por email, roles)
 3. Core do jogo (palpites com lock server-side, pontuação canônica, ranking)
 4. Camada de dificuldade (providers plugáveis, snapshot, bônus de zebra)
 5. Gamificação + polish de UI (badges, níveis, telas do handoff)

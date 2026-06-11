@@ -11,12 +11,37 @@ export const env = createEnv({
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
+
+    // Auth.js v5 — gere com: openssl rand -base64 32
+    AUTH_SECRET: z.string().min(32),
+    // URL pública canônica (produção: https://bolao.mnrs.com.br).
+    // Em dev pode ficar vazia — links de email caem no localhost.
+    AUTH_URL: z.url().optional(),
+
+    // SMTP do "esqueci minha senha". Sem SMTP_HOST → loga no console.
+    SMTP_HOST: z.string().optional(),
+    SMTP_PORT: z.coerce.number().int().default(587),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASSWORD: z.string().optional(),
+    EMAIL_FROM: z.string().default("Bolão <no-reply@bolao.mnrs.com.br>"),
   },
   client: {},
   runtimeEnv: {
     DATABASE_URL: process.env.DATABASE_URL,
     NODE_ENV: process.env.NODE_ENV,
+    AUTH_SECRET: process.env.AUTH_SECRET,
+    AUTH_URL: process.env.AUTH_URL,
+    SMTP_HOST: process.env.SMTP_HOST,
+    SMTP_PORT: process.env.SMTP_PORT,
+    SMTP_USER: process.env.SMTP_USER,
+    SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+    EMAIL_FROM: process.env.EMAIL_FROM,
   },
   emptyStringAsUndefined: true,
   skipValidation: !!process.env.SKIP_ENV_VALIDATION,
 });
+
+/** Base para links absolutos em emails (reset de senha etc.). */
+export function appBaseUrl(): string {
+  return env.AUTH_URL ?? "http://localhost:3000";
+}
