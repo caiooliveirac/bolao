@@ -28,10 +28,14 @@ export interface MatchView {
   myTotal: number | null;
   /** Palpites da galera — preenchido pelo servidor SÓ após o kickoff. */
   others: OtherPredictionView[];
-  /** Dificuldade qualitativa (SPEC §7) — números só no tooltip. */
+  /** Dificuldade qualitativa (SPEC §7) — números só no tooltip e no hint. */
   difficulty: {
     label: string;
     zebraHint: string | null;
     tooltip: string;
+    /** Probabilidades 1X2 do snapshot — alimentam o hint reativo do palpite. */
+    probabilities: { home: number; draw: number; away: number };
+    /** Gols esperados (Poisson) derivados do 1X2 — chance do placar exato. */
+    lambdas: { home: number; away: number };
   } | null;
 }

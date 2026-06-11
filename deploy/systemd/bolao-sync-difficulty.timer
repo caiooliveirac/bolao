@@ -1,0 +1,10 @@
+[Unit]
+Description=Bolão — sync de dificuldade 2x ao dia (ratings mudam após cada rodada)
+
+[Timer]
+OnCalendar=*-*-* 06,18:00:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

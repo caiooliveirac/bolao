@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { difficultyLabel } from "@/lib/difficulty/presets";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { isMatchLocked } from "@/lib/matches";
+import { lambdasFromThreeWay } from "@/lib/probability";
 import {
   breakdownParts,
   getRarityBonus,
@@ -30,6 +31,12 @@ function difficultyView(p: ThreeWayProbability) {
     label: difficultyLabel(p),
     zebraHint: maxBonus >= 2 ? `🦓 zebra pode render até +${maxBonus}` : null,
     tooltip: `Chances estimadas — mandante ${pct(p.homeWinProbability)} · empate ${pct(p.drawProbability)} · visitante ${pct(p.awayWinProbability)}`,
+    probabilities: {
+      home: p.homeWinProbability,
+      draw: p.drawProbability,
+      away: p.awayWinProbability,
+    },
+    lambdas: lambdasFromThreeWay(p),
   };
 }
 

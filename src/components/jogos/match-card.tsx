@@ -5,8 +5,45 @@ import { useState, useTransition } from "react";
 import { LocalTime } from "@/components/ui/local-time";
 import { Stepper } from "@/components/ui/stepper";
 import { savePredictionAction } from "@/lib/actions/predictions";
+import { exactScoreProbability } from "@/lib/probability";
+import { getRarityBonus, outcomeOf } from "@/lib/scoring";
 
 import type { MatchView } from "./types";
+
+const pct = (v: number) => (v < 0.01 ? "<1%" : `${Math.round(v * 100)}%`);
+
+/**
+ * Hint reativo do palpite (SPEC §4): a zebra só pontua se o 1X2 do
+ * palpite acontecer, então o aviso usa a probabilidade do resultado
+ * apontado (do snapshot) + a chance do placar exato via Poisson.
+ */
+function predictionHint(
+  match: MatchView,
+  homeGoals: number,
+  awayGoals: number,
+) {
+  if (match.locked || !match.difficulty) return null;
+  const { probabilities, lambdas } = match.difficulty;
+  const outcome = outcomeOf({ homeGoals, awayGoals });
+  const prob =
+    outcome === "HOME"
+      ? probabilities.home
+      : outcome === "DRAW"
+        ? probabilities.draw
+        : probabilities.away;
+  const phrase =
+    outcome === "HOME"
+      ? `vitória de ${match.homeTeam}`
+      : outcome === "DRAW"
+        ? "empate"
+        : `vitória de ${match.awayTeam}`;
+  return {
+    bonus: getRarityBonus(prob),
+    prob,
+    phrase,
+    exact: exactScoreProbability(lambdas.home, lambdas.away, homeGoals, awayGoals),
+  };
+}
 
 export function MatchCard({ match }: { match: MatchView }) {
   const [home, setHome] = useState(match.myPrediction?.homeGoals ?? 0);
@@ -20,6 +57,8 @@ export function MatchCard({ match }: { match: MatchView }) {
     !match.myPrediction ||
     match.myPrediction.homeGoals !== home ||
     match.myPrediction.awayGoals !== away;
+
+  const hint = predictionHint(match, home, away);
 
   const save = () =>
     startTransition(async () => {
@@ -107,6 +146,18 @@ export function MatchCard({ match }: { match: MatchView }) {
           </div>
         </div>
       </div>
+
+      {hint && (
+        <p className="mt-2 text-center text-[11px] text-dim">
+          Placar {home}×{away}: ~{pct(hint.exact)} de chance
+          {hint.bonus > 0 && (
+            <span className="ml-2 text-gold">
+              🦓 Ousado: {hint.phrase} tem ~{pct(hint.prob)} — vale +
+              {hint.bonus} de zebra se acertar
+            </span>
+          )}
+        </p>
+      )}
 
       {!match.locked && (
         <div className="mt-3 flex flex-col items-center gap-1.5">

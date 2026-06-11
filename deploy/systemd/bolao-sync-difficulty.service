@@ -1,0 +1,13 @@
+# Sincroniza ratings Elo (eloratings.net) e snapshots de dificuldade.
+# Instalação:
+#   sudo cp deploy/systemd/bolao-sync-difficulty.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now bolao-sync-difficulty.timer
+[Unit]
+Description=Bolão — sync de ratings Elo e snapshots de dificuldade
+After=network.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/home/ubuntu/bolao/.env.production
+ExecStart=/usr/bin/curl -fsS -X POST -H "Authorization: Bearer ${CRON_SECRET}" http://127.0.0.1:3011/api/cron/sync-difficulty
