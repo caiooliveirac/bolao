@@ -20,7 +20,9 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
   const [editing, setEditing] = useState(false);
   const [home, setHome] = useState(match.homeScore ?? 0);
   const [away, setAway] = useState(match.awayScore ?? 0);
-  const [partial, setPartial] = useState(match.status === "LIVE");
+  // Opt-in explícito: parcial nunca vem ligado por default — confundir
+  // parcial com final já travou o ranking inteiro uma vez.
+  const [partial, setPartial] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -78,9 +80,15 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
               type="button"
               onClick={confirm}
               disabled={pending}
-              className="min-h-11 rounded-xl bg-success px-4 py-2.5 text-[13px] font-bold text-night hover:opacity-90 disabled:opacity-50"
+              className={`min-h-11 rounded-xl px-4 py-2.5 text-[13px] font-bold text-night hover:opacity-90 disabled:opacity-50 ${
+                partial ? "bg-gold" : "bg-success"
+              }`}
             >
-              {pending ? "Salvando…" : "Confirmar"}
+              {pending
+                ? "Salvando…"
+                : partial
+                  ? "Salvar parcial"
+                  : "Encerrar e pontuar"}
             </button>
           </div>
           <label className="flex items-center justify-center gap-2 text-[12px] text-dim">
@@ -90,9 +98,14 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
               onChange={(e) => setPartial(e.target.checked)}
               className="accent-gold"
             />
-            ⏱️ Placar parcial — jogo ainda em andamento (alimenta o ranking
-            ao vivo)
+            ⏱️ Placar parcial — jogo ainda em andamento (NÃO pontua)
           </label>
+          {partial && (
+            <p className="text-center text-[11.5px] text-gold">
+              Atenção: enquanto marcado como parcial, este jogo não conta
+              para ranking, missões ou duelo.
+            </p>
+          )}
         </div>
       )}
       {error && <p className="mt-2 text-center text-xs text-danger">{error}</p>}

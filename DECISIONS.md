@@ -383,3 +383,15 @@ toque rola até o card), timeline em colunas mandante/visitante com
 minuto central e placar progressivo (gol contra pontua o lado oposto ao
 do autor), labels pt para estados especiais (Intervalo, Pênaltis,
 Prorrogação…).
+
+### 42. Parcial é opt-in explícito (admin/result-form)
+
+Bug em produção: México×África do Sul (wc01) foi salvo via "Lançar
+resultado" com a checkbox de "parcial" herdando `status === 'LIVE'` do
+match (jogo já bloqueado pelo cron) — gravou `status='LIVE'` em vez de
+`FINISHED` e nenhum dos 17 palpitantes pontuou (ranking, missões e duelo
+filtram por `FINISHED`). Correção: `partial` agora sempre nasce `false`,
+botão "Confirmar" virou "Encerrar e pontuar" (verde) vs "Salvar parcial"
+(gold), com aviso explícito de que parcial NÃO pontua. Como pontos são
+derivados (#13/#21), basta um `UPDATE Match SET status='FINISHED'` para
+reverter casos como esse — feito direto no banco da prod.
