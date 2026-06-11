@@ -63,5 +63,5 @@ pm2 reload → health check).
 2. ✅ Auth completa (cadastro, login, reset por email, roles)
 3. ✅ Core do jogo (palpites com lock server-side, pontuação canônica, ranking)
 4. ✅ Camada de dificuldade (providers plugáveis, snapshot, bônus de zebra)
-5. Gamificação + polish de UI (badges, níveis, telas do handoff)
-6. Deploy (nginx, certbot, runner self-hosted, OPS.md)
+5. ✅ Gamificação + polish de UI (badges, níveis, streaks, telas do handoff)
+6. 🔶 Deploy (no ar desde a Fase 4; falta OPS.md completo e SMTP/SES)

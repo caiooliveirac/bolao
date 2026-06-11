@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  computeUserStats,
+  earnedBadgeIds,
+  levelInfo,
+  type FinishedMatchInput,
+} from "./gamification";
+
+const matchAt = (
+  id: string,
+  homeScore: number,
+  awayScore: number,
+  probabilities?: FinishedMatchInput["probabilities"],
+): FinishedMatchInput => ({
+  id,
+  kickoffAt: new Date(`2026-06-${id.slice(-2)}T19:00:00Z`),
+  homeScore,
+  awayScore,
+  probabilities,
+});
+
+const preds = (entries: Array<[string, number, number]>) =>
+  new Map(entries.map(([id, h, a]) => [id, { homeGoals: h, awayGoals: a }]));
+
+describe("levelInfo — faixas de 25 pts", () => {
+  it.each([
+    [0, "Estreante", 0],
+    [24, "Estreante", 96],
+    [25, "Reserva", 0],
+    [49, "Reserva", 96],
+    [50, "Titular", 0],
+    [75, "Capitão", 0],
+    [100, "Craque", 0],
+    [125, "Lenda", 100],
+    [999, "Lenda", 100],
+  ])("%i pts → %s (%i%%)", (points, name, percent) => {
+    const lv = levelInfo(points);
+    expect(lv.name).toBe(name);
+    expect(lv.percent).toBe(percent);
+  });
+});
+
+describe("computeUserStats — streaks", () => {
+  it("estende streak em jogos pontuados e guarda o recorde", () => {
+    const stats = computeUserStats(
+      [
+        matchAt("m01", 1, 0),
+        matchAt("m02", 2, 1),
+        matchAt("m03", 0, 3), // erro total → zera
+        matchAt("m04", 1, 1),
+      ],
+      preds([
+        ["m01", 1, 0], // exato 10
+        ["m02", 1, 0], // vencedor + saldo 7
+        ["m03", 2, 0], // errou, dist 5 → 0
+        ["m04", 1, 1], // exato 10
+      ]),
+    );
+    expect(stats.total).toBe(27);
+    expect(stats.currentStreak).toBe(1);
+    expect(stats.bestStreak).toBe(2);
+    expect(stats.level.name).toBe("Reserva");
+  });
+
+  it("jogo encerrado sem palpite zera a sequência", () => {
+    const stats = computeUserStats(
+      [matchAt("m01", 1, 0), matchAt("m02", 1, 0), matchAt("m03", 1, 0)],
+      preds([
+        ["m01", 1, 0],
+        // m02 sem palpite
+        ["m03", 1, 0],
+      ]),
+    );
+    expect(stats.played).toBe(2);
+    expect(stats.bestStreak).toBe(1);
+    expect(stats.currentStreak).toBe(1);
+  });
+});
+
+describe("earnedBadgeIds — regras do SPEC §6", () => {
+  it("Mão de Ouro com 1 exato; Artilheiro só com 5", () => {
+    const um = computeUserStats([matchAt("m01", 1, 0)], preds([["m01", 1, 0]]));
+    expect(earnedBadgeIds(um)).toContain("mao-de-ouro");
+    expect(earnedBadgeIds(um)).not.toContain("artilheiro");
+
+    const cinco = computeUserStats(
+      ["m01", "m02", "m03", "m04", "m05"].map((id) => matchAt(id, 1, 0)),
+      preds(["m01", "m02", "m03", "m04", "m05"].map((id) => [id, 1, 0])),
+    );
+    expect(earnedBadgeIds(cinco)).toContain("artilheiro");
+  });
+
+  it("Em Chamas exige 3+ jogos pontuando em sequência", () => {
+    const dois = computeUserStats(
+      [matchAt("m01", 1, 0), matchAt("m02", 1, 0)],
+      preds([
+        ["m01", 1, 0],
+        ["m02", 1, 0],
+      ]),
+    );
+    expect(earnedBadgeIds(dois)).not.toContain("em-chamas");
+
+    const tres = computeUserStats(
+      [matchAt("m01", 1, 0), matchAt("m02", 1, 0), matchAt("m03", 1, 0)],
+      preds([
+        ["m01", 1, 0],
+        ["m02", 2, 0],
+        ["m03", 3, 1],
+      ]),
+    );
+    expect(earnedBadgeIds(tres)).toContain("em-chamas");
+  });
+
+  it("Consistente: 80%+ de vencedores com pelo menos 5 palpites", () => {
+    const quatroDeCinco = computeUserStats(
+      ["m01", "m02", "m03", "m04", "m05"].map((id) => matchAt(id, 1, 0)),
+      preds([
+        ["m01", 2, 0],
+        ["m02", 2, 0],
+        ["m03", 2, 0],
+        ["m04", 2, 0],
+        ["m05", 0, 1], // único erro → 4/5 = 80%
+      ]),
+    );
+    expect(earnedBadgeIds(quatroDeCinco)).toContain("consistente");
+
+    const poucosJogos = computeUserStats(
+      ["m01", "m02", "m03", "m04"].map((id) => matchAt(id, 1, 0)),
+      preds([
+        ["m01", 1, 0],
+        ["m02", 1, 0],
+        ["m03", 1, 0],
+        ["m04", 1, 0],
+      ]),
+    );
+    expect(earnedBadgeIds(poucosJogos)).not.toContain("consistente");
+  });
+
+  it("Caçador de Zebras: 2+ acertos com bônus de zebra ≥ 3", () => {
+    const zebra = {
+      homeWinProbability: 0.07,
+      drawProbability: 0.14,
+      awayWinProbability: 0.79,
+    };
+    const umaZebra = computeUserStats(
+      [matchAt("m01", 1, 0, zebra)],
+      preds([["m01", 1, 0]]),
+    );
+    expect(umaZebra.bigZebraHits).toBe(1);
+    expect(earnedBadgeIds(umaZebra)).not.toContain("cacador-de-zebras");
+
+    const duasZebras = computeUserStats(
+      [matchAt("m01", 1, 0, zebra), matchAt("m02", 2, 0, zebra)],
+      preds([
+        ["m01", 1, 0],
+        ["m02", 1, 0],
+      ]),
+    );
+    expect(duasZebras.bigZebraHits).toBe(2);
+    expect(earnedBadgeIds(duasZebras)).toContain("cacador-de-zebras");
+  });
+
+  it("bônus fraco de zebra (+1/+2) não conta para o Caçador", () => {
+    const leve = {
+      homeWinProbability: 0.45,
+      drawProbability: 0.28,
+      awayWinProbability: 0.27,
+    };
+    const stats = computeUserStats(
+      [matchAt("m01", 0, 1, leve), matchAt("m02", 0, 1, leve)],
+      preds([
+        ["m01", 0, 1], // azarão 0.27 → +2
+        ["m02", 0, 1],
+      ]),
+    );
+    expect(stats.bigZebraHits).toBe(0);
+    expect(earnedBadgeIds(stats)).not.toContain("cacador-de-zebras");
+  });
+});

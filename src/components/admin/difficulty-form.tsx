@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { deleteMatchAction } from "@/lib/actions/admin";
 import { setDifficultyAction } from "@/lib/actions/difficulty";
 import { DIFFICULTY_PRESETS } from "@/lib/difficulty/presets";
 
@@ -74,6 +75,27 @@ export function DifficultyForm({ view }: { view: AdminDifficultyView }) {
             className="min-h-11 rounded-lg bg-gold px-3.5 py-2 text-xs font-bold text-night hover:opacity-90 disabled:opacity-40"
           >
             {pending ? "…" : "Salvar"}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            title="Excluir jogo"
+            onClick={() => {
+              if (
+                confirm(
+                  `Excluir ${view.label}? Palpites e dificuldade do jogo serão apagados.`,
+                )
+              ) {
+                startTransition(async () => {
+                  const result = await deleteMatchAction(view.matchId);
+                  setIsError(!!result.error);
+                  setFeedback(result.error ?? "Jogo excluído ✓");
+                });
+              }
+            }}
+            className="min-h-11 rounded-lg border border-danger/50 px-3 py-2 text-xs text-danger hover:bg-danger/10"
+          >
+            🗑
           </button>
         </div>
       </div>

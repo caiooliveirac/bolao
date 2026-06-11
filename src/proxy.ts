@@ -44,6 +44,7 @@ export const config = {
   matcher: [
     "/jogos/:path*",
     "/ranking/:path*",
+    "/meu-jogo/:path*",
     "/conta/:path*",
     "/admin/:path*",
     "/entrar",

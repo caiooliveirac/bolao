@@ -4,6 +4,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
+import { levelInfo } from "@/lib/gamification";
 import { computeStandings } from "@/lib/ranking";
 
 export const metadata: Metadata = { title: "Ranking — Bolão da Copa 2026" };
@@ -28,14 +29,17 @@ export default async function RankingPage({
   // Pontuação lê do snapshot travado — garante o lazy lock antes.
   await lockDueSnapshots();
 
-  const [users, finished, predictions] = await Promise.all([
+  const [users, finished, predictions, userBadges] = await Promise.all([
     db.user.findMany({ select: { id: true, name: true } }),
     db.match.findMany({
       where: { status: "FINISHED", homeScore: { not: null } },
       include: { difficulty: true },
     }),
     db.prediction.findMany(),
+    db.userBadge.findMany({ include: { badge: { select: { icon: true } } } }),
   ]);
+
+  const badgesByUser = Map.groupBy(userBadges, (ub) => ub.userId);
 
   const standings = computeStandings(
     users,
@@ -132,8 +136,13 @@ export default async function RankingPage({
                 {row.name}
               </p>
               <p className="text-[11.5px] text-dim">
-                {row.exacts} exatos · {row.winners} vencedores · {row.played}{" "}
-                palpites
+                <span className="text-gold/80">
+                  {levelInfo(row.total).name}
+                </span>{" "}
+                · {row.exacts} exatos · {row.winners} vencedores{" "}
+                {(badgesByUser.get(row.userId) ?? [])
+                  .map((ub) => ub.badge.icon)
+                  .join(" ")}
               </p>
             </div>
             <span className="font-num tabular text-lg font-bold text-light">

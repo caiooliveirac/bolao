@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { logoutAction } from "@/lib/actions/auth";
+import { getUserStats } from "@/lib/user-stats";
 
 export default async function AppLayout({
   children,
@@ -11,6 +12,7 @@ export default async function AppLayout({
   if (!session?.user) redirect("/entrar");
 
   const { name, role } = session.user;
+  const stats = await getUserStats(session.user.id);
 
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-4 pb-16">
@@ -22,7 +24,17 @@ export default async function AppLayout({
           >
             Bolão<span className="text-gold">.</span>
           </Link>
-          <p className="text-[11.5px] text-dim">{name}</p>
+          <p className="text-[11.5px] text-dim">
+            {name} · <span className="text-gold">{stats.level.name}</span> ·{" "}
+            <span className="font-num tabular">{stats.total} pts</span>
+            {stats.currentStreak >= 3 && (
+              <span className="text-danger">
+                {" "}
+                · <span className="bz-flame">🔥</span>
+                {stats.currentStreak}
+              </span>
+            )}
+          </p>
         </div>
         <nav className="flex items-center gap-2 text-[12.5px] font-semibold">
           <Link
@@ -36,6 +48,12 @@ export default async function AppLayout({
             className="rounded-lg border border-line px-3 py-2 text-dim hover:text-light"
           >
             Ranking
+          </Link>
+          <Link
+            href="/meu-jogo"
+            className="rounded-lg border border-line px-3 py-2 text-dim hover:text-light"
+          >
+            Meu jogo
           </Link>
           <Link
             href="/conta"

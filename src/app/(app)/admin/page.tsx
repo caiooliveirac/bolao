@@ -6,6 +6,7 @@ import {
   DifficultyForm,
   type AdminDifficultyView,
 } from "@/components/admin/difficulty-form";
+import { ManageMatches } from "@/components/admin/manage-matches";
 import { ResultForm, type AdminMatchView } from "@/components/admin/result-form";
 import { db } from "@/lib/db";
 import { flag } from "@/lib/wc2026";
@@ -109,6 +110,13 @@ export default async function AdminPage() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section>
+        <h2 className="font-display mb-3 text-sm font-bold tracking-wide text-light uppercase">
+          Gerenciar jogos
+        </h2>
+        <ManageMatches />
       </section>
 
       <section>

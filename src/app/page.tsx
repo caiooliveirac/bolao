@@ -1,9 +1,16 @@
 import Link from "next/link";
 
 import { auth } from "@/auth";
+import { Countdown } from "@/components/ui/countdown";
+import { db } from "@/lib/db";
+import { flag } from "@/lib/wc2026";
 
 export default async function Home() {
   const session = await auth();
+  const next = await db.match.findFirst({
+    where: { status: "SCHEDULED", kickoffAt: { gt: new Date() } },
+    orderBy: { kickoffAt: "asc" },
+  });
 
   return (
     <main className="mx-auto flex w-full max-w-[560px] flex-1 flex-col items-center justify-center px-4 py-16 text-center">
@@ -36,9 +43,21 @@ export default async function Home() {
           </Link>
         </div>
       )}
-      <p className="font-num tabular mt-12 rounded-xl border border-line bg-pitch px-5 py-3 text-xs text-dim">
-        Estreia em 11 de junho de 2026
-      </p>
+      {next && (
+        <div className="bz-in mt-12 rounded-2xl border border-line bg-pitch px-6 py-4">
+          <p className="text-sm text-light">
+            {flag(next.homeTeam)} {next.homeTeam}{" "}
+            <span className="text-dim">×</span> {next.awayTeam}{" "}
+            {flag(next.awayTeam)}
+          </p>
+          <div className="mt-2">
+            <Countdown
+              iso={next.kickoffAt.toISOString()}
+              label="Próximo jogo em"
+            />
+          </div>
+        </div>
+      )}
     </main>
   );
 }

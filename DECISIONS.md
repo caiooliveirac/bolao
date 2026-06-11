@@ -152,6 +152,29 @@ lock vira no-op, zero escrita) e também no cron systemd
 (`deploy/systemd/bolao-cron.*`), que ainda promove SCHEDULED→LIVE como
 segunda tranca de palpites. `lockedAt` recebe exatamente `kickoffAt`.
 
+## Fase 5 — Gamificação (2026-06-11)
+
+### 21. Badges persistidas; estatísticas sempre derivadas
+
+Pontos, níveis e streaks continuam 100% on-the-fly (`computeUserStats`).
+Só o DESBLOQUEIO de badge persiste (`UserBadge.unlockedAt`), porque é um
+evento — e `notifiedAt` garante a celebração única (SPEC §3). Badges não
+são revogadas se um resultado for corrigido para baixo; decisão de
+produto: conquista anunciada não se toma de volta.
+
+### 22. Streak segue a semântica do protótipo
+
+Jogo encerrado pontuado (>0) estende a sequência; jogo zerado OU jogo
+encerrado sem palpite zera. "Em Chamas" usa o RECORDE (3+), não a
+sequência atual.
+
+### 23. Restaurar tabela oficial não apaga resultados
+
+O protótipo recriava os 72 jogos perdendo tudo. Aqui o restore é upsert
+por id estável: reaplica times/horários/sedes e PRESERVA resultados e
+palpites. Catálogo tem 5 badges (sem as lendárias do handoff — eram do
+mata-mata, fora do escopo da fase de grupos).
+
 ### 7. Datas sempre UTC no banco
 
 `WC_SEED` mantém os horários de Brasília do protótipo (legibilidade), e
