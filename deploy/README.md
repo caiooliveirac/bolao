@@ -10,8 +10,23 @@ Produção roda na EC2 (`ssh samu`), padrão da casa:
 - **CI/CD**: runner self-hosted do repo (label `bolao`) roda
   `scripts/deploy-production.sh` a cada push verde em `main`
   (var de repositório `DEPLOY_ENABLED=1` liga o job)
-- **Cron** (Fase 4): systemd timer `bolao-cron.timer` chama
-  `/api/cron/lock-matches` a cada 10 min com `CRON_SECRET`
+- **Cron**: 3 timers systemd (units em `deploy/systemd/`), todos chamando
+  rotas `/api/cron/*` autenticadas por `CRON_SECRET`:
+
+  | timer | rota | quando | requisito extra |
+  |---|---|---|---|
+  | `bolao-cron.timer` | `/api/cron/lock-matches` | a cada 10 min | — |
+  | `bolao-remind.timer` | `/api/cron/remind-predictions` | 12:00 UTC diário (`Persistent=false` — não reenviar em catch-up) | SMTP_* configurado |
+  | `bolao-sync-difficulty.timer` | `/api/cron/sync-difficulty` | 06:00 e 18:00 UTC | `DIFFICULTY_ELO_ENABLED=1` no `.env.production` |
+
+  Instalação/atualização de timer (repetir a cada unit nova ou alterada):
+
+  ```bash
+  sudo cp deploy/systemd/bolao-*.{service,timer} /etc/systemd/system/
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now bolao-cron.timer bolao-remind.timer bolao-sync-difficulty.timer
+  systemctl list-timers 'bolao-*'   # conferir os 3 ativos
+  ```
 
 ## Bootstrap feito uma única vez (registro de como foi montado)
 

@@ -1,15 +1,25 @@
 # Bolão da Copa 2026
 
 Bolão gamificado da Copa do Mundo 2026 para uso corporativo. Palpites com
-travamento no kickoff, pontuação com bônus de zebra, ranking, níveis e badges.
-Produto inteiro em pt-BR — vocabulário de "dificuldade do palpite", nunca de
-casa de apostas.
+travamento no kickoff, pontuação com bônus de zebra, ranking por grupos, elos
+por percentil, badges, dobra ×2, duelos, prêmios de rodada, apostas de torneio
+e ranking ao vivo. Produto inteiro em pt-BR — vocabulário de "dificuldade do
+palpite", nunca de casa de apostas.
 
-- **Spec completo:** [SPEC.md](SPEC.md) · **Decisões:** [DECISIONS.md](DECISIONS.md)
-- **Protótipo de referência:** `reference/bolao-copa.jsx`
-- **Design handoff (direção "ÁLBUM 26"):** `design-handoff/`
+## Mapa de documentação
+
+| Documento | O que contém | Quando ler |
+|---|---|---|
+| [AGENTS.md](AGENTS.md) | Guia de entrada para agentes: invariantes, fluxo de trabalho | Sempre, primeiro |
+| [SPEC.md](SPEC.md) | Especificação original do produto (pontuação canônica §4) | Ao tocar regras de negócio |
+| [DECISIONS.md](DECISIONS.md) | Registro vivo de decisões numeradas (#1–#37), citadas no código | Antes de mudar arquitetura |
+| [PLANO-GAMIFICACAO.md](PLANO-GAMIFICACAO.md) | Roadmap faseado da gamificação 3.0 + status (falta Fase 9) | Ao implementar fase nova |
+| [deploy/README.md](deploy/README.md) | Operação de produção: EC2, nginx, PM2, timers, rollback | Para deploy/ops |
+
+- **Protótipo de referência:** `reference/bolao-copa.jsx` (somente consulta)
+- **Design handoff (direção "ÁLBUM 26"):** `design-handoff/` (somente consulta)
 - **Produção:** https://bolao.mnrs.com.br (EC2 + nginx + PM2, deploy via
-  GitHub Actions com runner self-hosted)
+  GitHub Actions com runner self-hosted — **push em `main` = deploy**)
 
 ## Stack
 
@@ -18,7 +28,7 @@ Auth.js v5 (Fase 2) · Zod + t3-env · Tailwind v4 (tokens do handoff) · Vitest
 
 ## Dev local
 
-Pré-requisitos: Node 24+, pnpm 10+, Postgres 16+ (nativo ou
+Pré-requisitos: Node 24+, pnpm 11 (DECISIONS.md #16), Postgres 16+ (nativo ou
 `docker compose up -d db`).
 
 ```bash
@@ -38,11 +48,15 @@ Primeiro admin: cadastre-se normalmente em `/cadastro` e rode
 
 ```
 prisma/            schema, migrations e seed (72 jogos, ids wc01..wc72)
-src/app/           rotas (App Router) — api/health usado pelo deploy
-src/lib/           domínio: wc2026.ts (tabela oficial), db.ts (Prisma)
+src/app/           rotas (App Router) — api/health usado pelo deploy,
+                   api/cron/* chamados pelos timers systemd
+src/lib/           domínio puro + testes: scoring, ranking, gamification,
+                   bonuses, awards, duels, consensus, tournament-bets, tiers
+src/lib/actions/   server actions (toda validação de lock/grupo é aqui)
+src/components/    UI por área (jogos, ranking, meu-jogo, admin, tutorial)
 src/env.ts         validação Zod das variáveis de ambiente
 scripts/           deploy-production.sh (roda no runner self-hosted da EC2)
-deploy/            (Fase 6) nginx, certbot, instruções de operação
+deploy/            nginx, systemd timers e instruções de operação
 reference/         protótipo funcional original (somente consulta)
 design-handoff/    handoff do Claude Design (somente consulta)
 ```
@@ -57,11 +71,23 @@ Transportes-samu): o runner é a própria máquina de produção e executa
 `scripts/deploy-production.sh` (pull → install → migrate → seed → build →
 pm2 reload → health check).
 
-## Fases
+## Estado do projeto
 
-1. ✅ Scaffold (repo, schema, migrations, seed, CI)
-2. ✅ Auth completa (cadastro, login, reset por email, roles)
-3. ✅ Core do jogo (palpites com lock server-side, pontuação canônica, ranking)
-4. ✅ Camada de dificuldade (providers plugáveis, snapshot, bônus de zebra)
-5. ✅ Gamificação + polish de UI (badges, níveis, streaks, telas do handoff)
-6. 🔶 Deploy (no ar desde a Fase 4; falta OPS.md completo e SMTP/SES)
+Fases 1–5 do SPEC entregues (scaffold, auth, core do jogo, dificuldade,
+gamificação) e em produção desde a Fase 4. Pós-lançamento entregue:
+ecossistemas de grupos, gamificação 2.0 (elos por percentil, badges sociais,
+lembrete diário) e gamificação 3.0 Fases 1–8 (dobra, prêmios, duelos,
+rival/reações, apostas de torneio, escudo/missões, early bird/consenso,
+ranking ao vivo) — status detalhado em
+[PLANO-GAMIFICACAO.md](PLANO-GAMIFICACAO.md).
+
+Pendências conhecidas:
+
+- **Fase 9 do plano** — mata-mata interno (implementar perto da fase final
+  da Copa).
+- **Email em produção** — SES/SMTP definitivo (hoje depende de SMTP_* no
+  `.env.production`; sem isso, email cai no console).
+- **Checklist de produção** — conferir na EC2: timers
+  `bolao-remind.timer` e `bolao-sync-difficulty.timer` habilitados e
+  `DIFFICULTY_ELO_ENABLED=1` no `.env.production`
+  (ver [deploy/README.md](deploy/README.md)).

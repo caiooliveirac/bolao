@@ -53,6 +53,12 @@ O seed faz upsert por id determinístico: rodar N vezes não duplica jogos e
 nunca sobrescreve resultado/status já lançados (o `update` só toca dados de
 tabela). Badges seguem o mesmo padrão com slugs (`mao-de-ouro`, ...).
 
+### 7. Datas sempre UTC no banco
+
+`WC_SEED` mantém os horários de Brasília do protótipo (legibilidade), e
+`buildGroupStageMatches()` converte para UTC na construção do `Date`.
+Exibição no fuso do usuário fica na camada de UI (Fase 3+).
+
 ## Fase 2 — Auth (2026-06-11)
 
 ### 8. argon2id em vez de bcrypt (SPEC §1 permitia ambos)
@@ -175,12 +181,6 @@ por id estável: reaplica times/horários/sedes e PRESERVA resultados e
 palpites. Catálogo tem 5 badges (sem as lendárias do handoff — eram do
 mata-mata, fora do escopo da fase de grupos).
 
-### 7. Datas sempre UTC no banco
-
-`WC_SEED` mantém os horários de Brasília do protótipo (legibilidade), e
-`buildGroupStageMatches()` converte para UTC na construção do `Date`.
-Exibição no fuso do usuário fica na camada de UI (Fase 3+).
-
 ## Pós-lançamento — Gamificação 2.0 (2026-06-11)
 
 ### 24. Elos por percentil substituem os níveis fixos
@@ -215,7 +215,7 @@ disparo diário único ⇒ cada jogo cai em exatamente uma janela;
 
 ## Fase Bônus — Dobra, Escudo, Missões, Early bird (2026-06-11)
 
-### 26. Bônus de rodada creditam só com a rodada 100% encerrada
+### 27. Bônus de rodada creditam só com a rodada 100% encerrada
 
 Missão (+3) e Early bird (+1) são derivados on-the-fly (`src/lib/bonuses.ts`,
 padrão da decisão #21) mas só entram no total quando TODOS os jogos da rodada
@@ -225,7 +225,7 @@ Consequência: o "Campeão da Rodada" (badge) segue calculado SEM os bônus —
 `roundChampions` mede só pontos de palpite, evitando dependência circular
 entre fechar a rodada e premiá-la.
 
-### 27. Dobra: invariante na action, jogo travado prende a dobra
+### 28. Dobra: invariante na action, jogo travado prende a dobra
 
 `Prediction.isDouble` com máx. 1 por rodada garantido em
 `savePredictionAction` (transação: desliga a anterior + liga a nova). Se a
@@ -236,7 +236,7 @@ revisar na Fase 9. O multiplicador dobra apenas o `total` do breakdown — os
 componentes ficam na base para histórico e badges não inflarem (ex.:
 `bigZebraHits` continua olhando o `rarityBonus` cru).
 
-### 28. Escudo de streak 100% derivado (sem schema)
+### 29. Escudo de streak 100% derivado (sem schema)
 
 Escudos (1 a cada 5 jogos pontuando, máx. 2, consumo automático num jogo
 zerado COM palpite) vivem dentro de `computeUserStats` — replay determinístico
@@ -244,13 +244,13 @@ do histórico, zero persistência. Escudo não protege ausência de palpite
 (protege erro, não abandono). Correção de resultado recalcula escudos
 sozinha, como tudo na decisão #21.
 
-### 29. Early bird usa `updatedAt` do palpite
+### 30. Early bird usa `updatedAt` do palpite
 
 Editar o palpite a menos de 24h do kickoff derruba o selo da rodada — o
 critério é o ÚLTIMO toque, não o primeiro. Sem coluna nova: `updatedAt` já
 existia no schema.
 
-### 30. Tutorial dos bônus é client-side puro
+### 31. Tutorial dos bônus é client-side puro
 
 `BonusTutorial` guarda "já vi" em localStorage (`bolao-tutorial-bonus-v1`),
 não no banco — perder o flag ao trocar de aparelho só reapresenta o tutorial,
@@ -258,7 +258,7 @@ custo aceitável para não criar tabela/rota. Animações novas seguem o padrão
 `bz-*` do handoff e respeitam `prefers-reduced-motion` (bloco global já
 existente).
 
-### 31. Consenso do grupo é régua, não competidor
+### 32. Consenso do grupo é régua, não competidor
 
 Jogador virtual que palpita a mediana dos palpites do grupo
 (`src/lib/consensus.ts`, mediana por eixo, mínimo 2 palpites por jogo).
@@ -269,7 +269,7 @@ palpites suficientes em nenhum jogo, a linha simplesmente não aparece.
 
 ## Fases 2 e 3 — Prêmios da rodada e Duelos (2026-06-11)
 
-### 32. Prêmios medem palpites; lanterna exige cartela completa
+### 33. Prêmios medem palpites; lanterna exige cartela completa
 
 `computeRoundAwards` (src/lib/awards.ts) é derivado e só roda com a rodada
 100% encerrada. Os valores dos prêmios usam pontos de PALPITE (dobra
@@ -280,7 +280,7 @@ TODOS os jogos (ausência não é mérito nem demérito); Maria-vai-com-as-outra
 exige 3+ cartelas completas (com 2, todo mundo é a mediana). Prêmios sem
 vencedor qualificado simplesmente não aparecem.
 
-### 33. Duelo persiste só o pareamento; resultado deriva da rodada
+### 34. Duelo persiste só o pareamento; resultado deriva da rodada
 
 `Duel` guarda apenas (round, groupId, userA, userB) com id determinístico
 `r{round}:{a}:{b}` — geração lazy idempotente (`ensureDuels`, padrão do
@@ -293,7 +293,7 @@ vitórias seguidas; empate ou derrota zera a sequência.
 
 ## Fase 4 — Rival e Reações (2026-06-11)
 
-### 34. Rivalidade é unilateral e silenciosa; reação é 1 por palpite
+### 35. Rivalidade é unilateral e silenciosa; reação é 1 por palpite
 
 `User.rivalId` (self-relation, SetNull): perseguição que só o dono vê —
 notificar o alvo mataria a graça e criaria fricção social. Rival precisa
@@ -306,7 +306,7 @@ servidor — o client só desenha.
 
 ## Fase 5 — Apostas de longo prazo (2026-06-11)
 
-### 35. Apostas de torneio: trava global, pontos só no Geral
+### 36. Apostas de torneio: trava global, pontos só no Geral
 
 `TournamentBet` trava no kickoff do PRIMEIRO jogo do torneio (sem coluna de
 lock — derivado do min(kickoffAt), validado na action) e vira leitura
@@ -319,7 +319,7 @@ prêmios. Artilheiro é texto livre comparado case-insensitive.
 
 ## Fase 8 — Ranking ao vivo (2026-06-11)
 
-### 36. Placar parcial é o mesmo formulário, com checkbox
+### 37. Placar parcial é o mesmo formulário, com checkbox
 
 Em vez de criar fluxo novo, o `setResultAction` ganhou `partial`: marcado,
 o jogo fica LIVE com o placar corrente (desmarcar e confirmar encerra como
