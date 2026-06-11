@@ -71,6 +71,7 @@ model User {
   rivalOf           User[]               @relation("Rivalry")
   predictions       Prediction[]
   reactions         PredictionReaction[]
+  tournamentBets    TournamentBet[]
   passwordResets    PasswordResetToken[]
   badges            UserBadge[]
   difficultyChanges DifficultyAuditLog[]
@@ -148,6 +149,45 @@ model Prediction {
 
   @@unique([userId, matchId])
   @@index([matchId])
+}
+
+/// O que se aposta no torneio inteiro (Fase 5).
+enum TournamentBetType {
+  CHAMPION
+  TOP_SCORER
+  BEST_DEFENSE
+}
+
+/// Resultados oficiais — RUNNER_UP existe para o prêmio de consolação
+/// (apostou no vice como campeão → +10).
+enum TournamentResultType {
+  CHAMPION
+  RUNNER_UP
+  TOP_SCORER
+  BEST_DEFENSE
+}
+
+/// Aposta de longo prazo: trava no kickoff do primeiro jogo do torneio
+/// (validado na action). Depois disso vira leitura pública.
+model TournamentBet {
+  id        String            @id @default(cuid())
+  userId    String
+  type      TournamentBetType
+  value     String
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+}
+
+/// Resultado oficial definido pelo admin — pontos derivam dele a cada
+/// leitura (corrigir o resultado recalcula tudo sozinho).
+model TournamentResult {
+  type      TournamentResultType @id
+  value     String
+  decidedAt DateTime             @default(now())
 }
 
 /// Duelo da rodada: pareamento head-to-head dentro do grupo, congelado

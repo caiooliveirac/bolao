@@ -12,12 +12,9 @@ export default async function AppLayout({
   if (!session?.user) redirect("/entrar");
 
   const { name, role } = session.user;
-  const { stats, myTier, myBonuses } = await getUserGameContext(
+  const { stats, myTier, myTotal } = await getUserGameContext(
     session.user.id,
   );
-  // Mesmo número do ranking: palpites + bônus de rodada.
-  const totalPts =
-    stats.total + myBonuses.reduce((sum, b) => sum + b.points, 0);
 
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-4 pb-16">
@@ -40,7 +37,7 @@ export default async function AppLayout({
                 </span>
               </>
             )}{" "}
-            · <span className="font-num tabular">{totalPts} pts</span>
+            · <span className="font-num tabular">{myTotal} pts</span>
             {stats.currentStreak >= 3 && (
               <span className="text-danger">
                 {" "}

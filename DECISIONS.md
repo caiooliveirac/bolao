@@ -303,3 +303,16 @@ src/lib/reactions.ts — módulo separado porque arquivo "use server" só
 exporta funções) e seguem a regra do lock: só após o kickoff, nunca no
 próprio palpite; repetir o emoji desfaz (toggle). Validação inteira no
 servidor — o client só desenha.
+
+## Fase 5 — Apostas de longo prazo (2026-06-11)
+
+### 35. Apostas de torneio: trava global, pontos só no Geral
+
+`TournamentBet` trava no kickoff do PRIMEIRO jogo do torneio (sem coluna de
+lock — derivado do min(kickoffAt), validado na action) e vira leitura
+pública depois (vitrine no ranking Geral). Pontos (+25 campeão, +10 vice
+como consolação do palpite de campeão, +15 artilheiro, +10 defesa) derivam
+de `TournamentResult` definido pelo admin — corrigir o resultado recalcula
+tudo (padrão #21). Entram SÓ no ranking Geral: aposta de torneio não
+pertence a rodada nenhuma, então não contamina abas de rodada, duelos nem
+prêmios. Artilheiro é texto livre comparado case-insensitive.

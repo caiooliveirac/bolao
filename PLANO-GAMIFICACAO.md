@@ -20,7 +20,7 @@ para caber em uma sessão de agente** — implemente UMA fase por sessão, em or
 - [x] Fase 2 — Prêmios da rodada ("Oscars") — 2026-06-11
 - [x] Fase 3 — Duelo da rodada — 2026-06-11
 - [x] Fase 4 — Rival declarado + Reações — 2026-06-11
-- [ ] Fase 5 — Apostas de longo prazo
+- [x] Fase 5 — Apostas de longo prazo — 2026-06-11
 - [x] Fase 6 — Escudo de streak + Missões da rodada — 2026-06-11
 - [x] Fase 7 — Early bird + Consenso do grupo — 2026-06-11
 - [ ] Fase 8 — Ranking ao vivo

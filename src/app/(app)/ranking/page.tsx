@@ -17,6 +17,14 @@ import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { ensureDuels, resolveDuel } from "@/lib/duels";
 import { computeStandings, standingsDelta } from "@/lib/ranking";
 import { assignTiers } from "@/lib/tiers";
+import {
+  isTournamentLocked,
+  TOURNAMENT_BET_LABELS,
+  tournamentPointsByUser,
+  type TournamentBetType,
+  type TournamentResults,
+} from "@/lib/tournament-bets";
+import { flag } from "@/lib/wc2026";
 
 export const metadata: Metadata = { title: "Ranking — Bolão da Copa 2026" };
 
@@ -58,12 +66,15 @@ export default async function RankingPage({
       ? { groupId: currentUser.groupId }
       : { id: session!.user.id };
 
-  const [users, allMatches, predictions, userBadges] = await Promise.all([
-    db.user.findMany({ where: usersWhere, select: { id: true, name: true } }),
-    db.match.findMany({ include: { difficulty: true } }),
-    db.prediction.findMany(),
-    db.userBadge.findMany({ include: { badge: { select: { icon: true } } } }),
-  ]);
+  const [users, allMatches, predictions, userBadges, tBets, tResults] =
+    await Promise.all([
+      db.user.findMany({ where: usersWhere, select: { id: true, name: true } }),
+      db.match.findMany({ include: { difficulty: true } }),
+      db.prediction.findMany(),
+      db.userBadge.findMany({ include: { badge: { select: { icon: true } } } }),
+      db.tournamentBet.findMany(),
+      db.tournamentResult.findMany(),
+    ]);
 
   const badgesByUser = Map.groupBy(userBadges, (ub) => ub.userId);
 
@@ -95,12 +106,26 @@ export default async function RankingPage({
     predictions,
   );
 
+  // Apostas de torneio decididas entram SÓ no Geral (não pertencem a rodada).
+  const results = Object.fromEntries(
+    tResults.map((r) => [r.type, r.value]),
+  ) as TournamentResults;
+  const tournamentPoints = tournamentPointsByUser(tBets, results);
+  const withTournament = (base: Map<string, number>) => {
+    for (const [uid, pts] of tournamentPoints) {
+      base.set(uid, (base.get(uid) ?? 0) + pts);
+    }
+    return base;
+  };
+
   const standings = computeStandings(
     users,
     rankingMatches,
     predictions,
     round,
-    bonusPointsByUser(bonuses, round),
+    round === undefined
+      ? withTournament(bonusPointsByUser(bonuses))
+      : bonusPointsByUser(bonuses, round),
   );
 
   // Elo é sempre do ranking GERAL, mesmo olhando uma rodada isolada.
@@ -112,9 +137,26 @@ export default async function RankingPage({
           rankingMatches,
           predictions,
           undefined,
-          bonusPointsByUser(bonuses),
+          withTournament(bonusPointsByUser(bonuses)),
         );
   const tierByUser = assignTiers(overall);
+
+  // Vitrine das apostas de torneio: pública só depois da trava global.
+  const firstKickoff = allMatches.length
+    ? allMatches.reduce(
+        (min, m) => (m.kickoffAt < min ? m.kickoffAt : min),
+        allMatches[0].kickoffAt,
+      )
+    : null;
+  const betsPublic = isTournamentLocked(firstKickoff);
+  const visibleForBets = new Set(users.map((u) => u.id));
+  const betsByUser =
+    betsPublic && round === undefined
+      ? [...Map.groupBy(
+          tBets.filter((b) => visibleForBets.has(b.userId)),
+          (b) => b.userId,
+        )]
+      : [];
 
   // Selos da visão por rodada: missão cumprida / early bird.
   const roundBonusByUser =
@@ -398,6 +440,43 @@ export default async function RankingPage({
           </li>
         ))}
       </ol>
+
+      {betsByUser.length > 0 && (
+        <details className="rounded-xl border border-line bg-pitch px-3.5 py-2.5">
+          <summary className="cursor-pointer text-[12.5px] font-semibold text-dim hover:text-light">
+            🔮 Apostas do torneio ({betsByUser.length})
+          </summary>
+          <ul className="mt-2 space-y-1.5">
+            {betsByUser.map(([userId, bets], i) => (
+              <li
+                key={userId}
+                className="bz-in flex flex-wrap items-baseline gap-x-2 text-[12px]"
+                style={{ animationDelay: `${i * 0.06}s` }}
+              >
+                <span className="font-semibold text-light">
+                  {nameOf.get(userId) ?? "—"}
+                </span>
+                {bets.map((b) => {
+                  const meta = TOURNAMENT_BET_LABELS[b.type as TournamentBetType];
+                  return (
+                    <span key={b.type} className="text-dim">
+                      {meta.icon}{" "}
+                      {b.type === "TOP_SCORER"
+                        ? b.value
+                        : `${flag(b.value)} ${b.value}`}
+                    </span>
+                  );
+                })}
+                {(tournamentPoints.get(userId) ?? 0) > 0 && (
+                  <b className="font-num text-gold">
+                    +{tournamentPoints.get(userId)}
+                  </b>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {standings.every((r) => r.played === 0) && (
         <p className="py-6 text-center text-sm text-dim">

@@ -10,7 +10,15 @@ import {
   missionForRound,
 } from "@/lib/bonuses";
 import { setRivalFormAction } from "@/lib/actions/social";
+import { saveTournamentBetsAction } from "@/lib/actions/tournament";
 import { db } from "@/lib/db";
+import {
+  betOutcome,
+  isTournamentLocked,
+  TOURNAMENT_BET_LABELS,
+  type TournamentBetType,
+  type TournamentResults,
+} from "@/lib/tournament-bets";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { SHIELD_MAX } from "@/lib/gamification";
 import { breakdownParts } from "@/lib/scoring";
@@ -46,6 +54,26 @@ export default async function MeuJogoPage() {
     }),
   ]);
 
+  const [myBets, tResults, teamRows, firstMatch] = await Promise.all([
+    db.tournamentBet.findMany({ where: { userId } }),
+    db.tournamentResult.findMany(),
+    db.match.findMany({ select: { homeTeam: true, awayTeam: true } }),
+    db.match.findFirst({ orderBy: { kickoffAt: "asc" } }),
+  ]);
+  const teams = [
+    ...new Set(teamRows.flatMap((m) => [m.homeTeam, m.awayTeam])),
+  ].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const betsLocked = isTournamentLocked(firstMatch?.kickoffAt ?? null);
+  const tournamentResults = Object.fromEntries(
+    tResults.map((r) => [r.type, r.value]),
+  ) as TournamentResults;
+  const betByType = new Map(myBets.map((b) => [b.type as TournamentBetType, b]));
+  const BET_TYPES: TournamentBetType[] = [
+    "CHAMPION",
+    "TOP_SCORER",
+    "BEST_DEFENSE",
+  ];
+
   const groupMembers = me?.groupId
     ? await db.user.findMany({
         where: { groupId: me.groupId, NOT: { id: userId } },
@@ -65,9 +93,8 @@ export default async function MeuJogoPage() {
     (a, b) => rarityOrder[a.rarity] - rarityOrder[b.rarity],
   );
 
-  const bonusTotal = ctx.myBonuses.reduce((sum, b) => sum + b.points, 0);
   const statBoxes = [
-    ["Pontos", stats.total + bonusTotal, "🏆"],
+    ["Pontos", ctx.myTotal, "🏆"],
     ["Exatos", stats.exacts, "🎯"],
     ["Sequência", stats.currentStreak, "🔥"],
     ["Recorde", stats.bestStreak, "📈"],
@@ -98,7 +125,7 @@ export default async function MeuJogoPage() {
           <p className="font-num tabular text-[13px] text-dim">
             {myTier && myRow
               ? `${myRow.position}º de ${rankedCount} · ${myRow.total} pts`
-              : `${stats.total + bonusTotal} pts`}
+              : `${ctx.myTotal} pts`}
           </p>
         </div>
         {myTier && above && myRow && (
@@ -211,6 +238,141 @@ export default async function MeuJogoPage() {
           </form>
         </section>
       )}
+
+      <section className="bz-in rounded-2xl border border-line bg-pitch p-4">
+        <h2 className="font-display mb-2.5 text-sm font-bold tracking-wide text-light uppercase">
+          🔮 Apostas do torneio
+        </h2>
+        {betsLocked ? (
+          <>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {BET_TYPES.map((type, i) => {
+                const meta = TOURNAMENT_BET_LABELS[type];
+                const bet = betByType.get(type);
+                const outcome = bet
+                  ? betOutcome(
+                      { type, value: bet.value },
+                      tournamentResults,
+                    )
+                  : null;
+                return (
+                  <div
+                    key={type}
+                    className={`bz-pop rounded-xl border p-3 text-center ${
+                      outcome?.hit
+                        ? "border-gold/60 bg-gold/10"
+                        : "border-line bg-night/50"
+                    }`}
+                    style={{ animationDelay: `${i * 0.12}s` }}
+                  >
+                    <p className="bz-float text-xl">{meta.icon}</p>
+                    <p className="text-[10.5px] tracking-wider text-dim uppercase">
+                      {meta.label}
+                    </p>
+                    <p className="mt-0.5 truncate text-[13px] font-semibold text-light">
+                      {bet
+                        ? type === "TOP_SCORER"
+                          ? bet.value
+                          : `${flag(bet.value)} ${bet.value}`
+                        : "— sem aposta"}
+                    </p>
+                    <p className="font-num text-[11px]">
+                      {outcome?.hit === "full" && (
+                        <span className="text-gold">
+                          acertou! +{outcome.points} 🎉
+                        </span>
+                      )}
+                      {outcome?.hit === "vice" && (
+                        <span className="text-gold">
+                          pegou o vice +{outcome.points}
+                        </span>
+                      )}
+                      {bet && !outcome?.hit && (
+                        <span className="text-dim">
+                          {tournamentResults[type] !== undefined ||
+                          (type === "CHAMPION" &&
+                            tournamentResults.RUNNER_UP !== undefined)
+                            ? "não foi dessa vez"
+                            : `vale +${meta.points}`}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-[11px] text-dim">
+              Apostas travadas desde o primeiro jogo — agora é torcer. As da
+              galera estão no ranking.
+            </p>
+          </>
+        ) : (
+          <form
+            action={saveTournamentBetsAction}
+            className="space-y-2 text-[12.5px]"
+          >
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <label className="block">
+                <span className="text-[10.5px] tracking-wider text-dim uppercase">
+                  🏆 Campeão (+25, vice +10)
+                </span>
+                <select
+                  name="champion"
+                  defaultValue={betByType.get("CHAMPION")?.value ?? ""}
+                  className="mt-1 min-h-9 w-full rounded-xl border border-line bg-night px-2.5 text-light"
+                >
+                  <option value="">— escolher</option>
+                  {teams.map((t) => (
+                    <option key={t} value={t}>
+                      {flag(t)} {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[10.5px] tracking-wider text-dim uppercase">
+                  ⚽ Artilheiro (+15)
+                </span>
+                <input
+                  name="top_scorer"
+                  defaultValue={betByType.get("TOP_SCORER")?.value ?? ""}
+                  placeholder="nome do craque"
+                  maxLength={60}
+                  className="mt-1 min-h-9 w-full rounded-xl border border-line bg-night px-2.5 text-light placeholder:text-dim"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10.5px] tracking-wider text-dim uppercase">
+                  🛡️ Melhor defesa (+10)
+                </span>
+                <select
+                  name="best_defense"
+                  defaultValue={betByType.get("BEST_DEFENSE")?.value ?? ""}
+                  className="mt-1 min-h-9 w-full rounded-xl border border-line bg-night px-2.5 text-light"
+                >
+                  <option value="">— escolher</option>
+                  {teams.map((t) => (
+                    <option key={t} value={t}>
+                      {flag(t)} {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] text-dim">
+                Trava no kickoff do primeiro jogo do torneio.
+              </p>
+              <button
+                type="submit"
+                className="min-h-9 rounded-xl bg-gold px-4 text-[12px] font-semibold text-night hover:opacity-90"
+              >
+                Salvar apostas
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
 
       <section className="rounded-2xl border border-line bg-pitch p-4">
         <h2 className="font-display mb-2.5 text-sm font-bold tracking-wide text-light uppercase">

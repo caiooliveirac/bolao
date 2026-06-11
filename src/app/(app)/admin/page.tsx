@@ -9,6 +9,7 @@ import {
 import { ManageGroups } from "@/components/admin/manage-groups";
 import { ManageMatches } from "@/components/admin/manage-matches";
 import { ResultForm, type AdminMatchView } from "@/components/admin/result-form";
+import { saveTournamentResultsAction } from "@/lib/actions/tournament";
 import { db } from "@/lib/db";
 import { flag } from "@/lib/wc2026";
 
@@ -49,6 +50,12 @@ export default async function AdminPage() {
 
   const usersTotal = allUsers.length;
   const pendentes = started.filter((m) => m.status !== "FINISHED").length;
+
+  const tResults = await db.tournamentResult.findMany();
+  const resultByType = new Map(tResults.map((r) => [r.type, r.value]));
+  const teams = [
+    ...new Set(allMatches.flatMap((m) => [m.homeTeam, m.awayTeam])),
+  ].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   const difficultyViews: AdminDifficultyView[] = allMatches.map((m) => ({
@@ -127,6 +134,66 @@ export default async function AdminPage() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section>
+        <h2 className="font-display mb-3 text-sm font-bold tracking-wide text-light uppercase">
+          🔮 Resultados do torneio
+        </h2>
+        <p className="mb-3 text-[12px] text-dim">
+          Definem os pontos das apostas de longo prazo — corrigir aqui
+          recalcula o ranking sozinho. Campo vazio remove o resultado.
+        </p>
+        <form
+          action={saveTournamentResultsAction}
+          className="grid grid-cols-1 gap-2 text-[12.5px] sm:grid-cols-2"
+        >
+          {(
+            [
+              ["champion", "🏆 Campeão", "CHAMPION"],
+              ["runner_up", "🥈 Vice", "RUNNER_UP"],
+              ["best_defense", "🛡️ Melhor defesa", "BEST_DEFENSE"],
+            ] as const
+          ).map(([name, label, type]) => (
+            <label key={name} className="block">
+              <span className="text-[10.5px] tracking-wider text-dim uppercase">
+                {label}
+              </span>
+              <select
+                name={name}
+                defaultValue={resultByType.get(type) ?? ""}
+                className="mt-1 min-h-9 w-full rounded-xl border border-line bg-night px-2.5 text-light"
+              >
+                <option value="">— sem resultado</option>
+                {teams.map((t) => (
+                  <option key={t} value={t}>
+                    {flag(t)} {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <label className="block">
+            <span className="text-[10.5px] tracking-wider text-dim uppercase">
+              ⚽ Artilheiro
+            </span>
+            <input
+              name="top_scorer"
+              defaultValue={resultByType.get("TOP_SCORER") ?? ""}
+              placeholder="nome do artilheiro"
+              maxLength={60}
+              className="mt-1 min-h-9 w-full rounded-xl border border-line bg-night px-2.5 text-light placeholder:text-dim"
+            />
+          </label>
+          <div className="sm:col-span-2">
+            <button
+              type="submit"
+              className="min-h-9 rounded-xl bg-gold px-4 text-[12px] font-semibold text-night hover:opacity-90"
+            >
+              Salvar resultados
+            </button>
+          </div>
+        </form>
       </section>
 
       <section>

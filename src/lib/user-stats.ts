@@ -23,6 +23,10 @@ import {
   roundChampions,
   type StandingRow,
 } from "@/lib/ranking";
+import {
+  tournamentPointsByUser,
+  type TournamentResults,
+} from "@/lib/tournament-bets";
 import { assignTiers, type Tier } from "@/lib/tiers";
 
 export interface UserGameContext {
@@ -32,6 +36,10 @@ export interface UserGameContext {
   myBonuses: RoundBonus[];
   /** Rodada "em disputa": a menor com jogo ainda não encerrado (null = acabou tudo). */
   currentRound: number | null;
+  /** Pontos de apostas de torneio já decididas a meu favor. */
+  myTournamentPoints: number;
+  /** Total "oficial" (mesmo número do ranking geral): palpites + bônus + torneio. */
+  myTotal: number;
   /** Meu duelo mais recente (parcial se a rodada está em andamento). */
   myDuel: (ResolvedDuel & { opponentName: string }) | null;
   /** Cartel de duelos resolvidos (V-E-D + sequência). */
@@ -57,15 +65,18 @@ export async function getUserGameContext(
   // Lazy: congela os duelos de rodadas que já começaram (idempotente).
   await ensureDuels();
 
-  const [users, allMatches, predictions, duels] = await Promise.all([
-    db.user.findMany({ select: { id: true, name: true } }),
-    db.match.findMany({
-      orderBy: { kickoffAt: "asc" },
-      include: { difficulty: true },
-    }),
-    db.prediction.findMany(),
-    db.duel.findMany({ orderBy: { round: "asc" } }),
-  ]);
+  const [users, allMatches, predictions, duels, tBets, tResults] =
+    await Promise.all([
+      db.user.findMany({ select: { id: true, name: true } }),
+      db.match.findMany({
+        orderBy: { kickoffAt: "asc" },
+        include: { difficulty: true },
+      }),
+      db.prediction.findMany(),
+      db.duel.findMany({ orderBy: { round: "asc" } }),
+      db.tournamentBet.findMany(),
+      db.tournamentResult.findMany(),
+    ]);
 
   const finished = allMatches.filter(
     (m) =>
@@ -118,12 +129,24 @@ export async function getUserGameContext(
     predictions,
   );
 
+  // Geral soma palpites + bônus de rodada + apostas de torneio decididas.
+  const tournamentPoints = tournamentPointsByUser(
+    tBets,
+    Object.fromEntries(
+      tResults.map((r) => [r.type, r.value]),
+    ) as TournamentResults,
+  );
+  const extraPoints = bonusPointsByUser(bonuses);
+  for (const [uid, pts] of tournamentPoints) {
+    extraPoints.set(uid, (extraPoints.get(uid) ?? 0) + pts);
+  }
+
   const standings = computeStandings(
     users,
     rankingMatches,
     predictions,
     undefined,
-    bonusPointsByUser(bonuses),
+    extraPoints,
   );
   const tiers = assignTiers(standings);
 
@@ -176,10 +199,14 @@ export async function getUserGameContext(
     .filter((m) => m.round !== null && m.status !== "FINISHED")
     .map((m) => m.round as number);
 
+  const myRow = standings.find((r) => r.userId === userId) ?? null;
+
   return {
     stats,
     social,
     myBonuses: bonuses.get(userId) ?? [],
+    myTournamentPoints: tournamentPoints.get(userId) ?? 0,
+    myTotal: myRow?.total ?? stats.total,
     currentRound: pendingRounds.length > 0 ? Math.min(...pendingRounds) : null,
     myDuel: latestDuel
       ? {
@@ -195,7 +222,7 @@ export async function getUserGameContext(
     duelRecord,
     standings,
     tiers,
-    myRow: standings.find((r) => r.userId === userId) ?? null,
+    myRow,
     myTier: tiers.get(userId) ?? null,
     rankedCount: standings.filter((r) => r.played > 0).length,
   };
