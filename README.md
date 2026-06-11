@@ -85,8 +85,8 @@ Pendências conhecidas:
 
 - **Fase 9 do plano** — mata-mata interno (implementar perto da fase final
   da Copa).
-- **Email em produção** — SES/SMTP definitivo (hoje depende de SMTP_* no
-  `.env.production`; sem isso, email cai no console).
+- **Email em produção** — funciona via Gmail SMTP (senha de app, SMTP_* no
+  `.env.production`); migrar para SES se o volume crescer.
 
 Verificado em produção em 2026-06-11: os 3 timers systemd ativos e
 `DIFFICULTY_ELO_ENABLED=1` no `.env.production`
