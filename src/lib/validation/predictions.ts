@@ -10,6 +10,7 @@ export const savePredictionSchema = z.object({
   matchId: z.string().min(1),
   homeGoals: goalsSchema,
   awayGoals: goalsSchema,
+  isDouble: z.boolean().optional().default(false),
 });
 
 export const setResultSchema = z.object({

@@ -246,3 +246,61 @@ describe("countContramaoHits", () => {
     expect(hits).toBe(0);
   });
 });
+
+describe("computeUserStats — escudos de streak (PLANO Fase 6)", () => {
+  /** n jogos seguidos com palpite exato 1×0 (sempre pontua). */
+  const scoringRun = (n: number, from = 1) =>
+    Array.from({ length: n }, (_, i) => {
+      const id = `m${String(from + i).padStart(2, "0")}`;
+      return { match: matchAt(id, 1, 0), pred: [id, 1, 0] as [string, number, number] };
+    });
+
+  it("ganha escudo no 5º jogo pontuando e ele absorve um zero", () => {
+    const run = scoringRun(5);
+    const matches = [...run.map((r) => r.match), matchAt("m06", 0, 3)];
+    const myPreds = preds([...run.map((r) => r.pred), ["m06", 2, 0]]); // dist 5 → 0 pts
+    const stats = computeUserStats(matches, myPreds);
+    expect(stats.shieldsUsed).toBe(1);
+    expect(stats.shields).toBe(0);
+    expect(stats.currentStreak).toBe(5); // sobreviveu, mas não cresceu
+    expect(stats.history.at(-1)?.shielded).toBe(true);
+  });
+
+  it("sem escudo, o zero derruba a sequência", () => {
+    const run = scoringRun(3);
+    const matches = [...run.map((r) => r.match), matchAt("m04", 0, 3)];
+    const stats = computeUserStats(
+      matches,
+      preds([...run.map((r) => r.pred), ["m04", 2, 0]]),
+    );
+    expect(stats.shields).toBe(0);
+    expect(stats.currentStreak).toBe(0);
+    expect(stats.history.at(-1)?.shielded).toBe(false);
+  });
+
+  it("escudo não protege jogo sem palpite", () => {
+    const run = scoringRun(5);
+    const matches = [...run.map((r) => r.match), matchAt("m06", 1, 0)];
+    const stats = computeUserStats(matches, preds(run.map((r) => r.pred)));
+    expect(stats.shields).toBe(1); // intacto…
+    expect(stats.currentStreak).toBe(0); // …mas a sequência caiu
+  });
+
+  it("guarda no máximo 2 escudos e informa a distância do próximo", () => {
+    const run = scoringRun(17); // 3 ciclos de 5 completos
+    const stats = computeUserStats(
+      run.map((r) => r.match),
+      preds(run.map((r) => r.pred)),
+    );
+    expect(stats.shields).toBe(2);
+    expect(stats.gamesToNextShield).toBe(0); // já está no teto
+  });
+
+  it("dobra do palpite dobra o total nas stats", () => {
+    const stats = computeUserStats(
+      [matchAt("m01", 1, 0)],
+      new Map([["m01", { homeGoals: 1, awayGoals: 0, isDouble: true }]]),
+    );
+    expect(stats.total).toBe(20);
+  });
+});

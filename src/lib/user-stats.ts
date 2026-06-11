@@ -1,3 +1,8 @@
+import {
+  bonusPointsByUser,
+  computeRoundBonuses,
+  type RoundBonus,
+} from "@/lib/bonuses";
 import { db } from "@/lib/db";
 import {
   computeUserStats,
@@ -16,7 +21,11 @@ import { assignTiers, type Tier } from "@/lib/tiers";
 export interface UserGameContext {
   stats: UserStats;
   social: SocialBadgeInput;
-  /** Classificação geral (todos os usuários, todas as rodadas). */
+  /** Bônus de rodada do usuário (missão/early bird de rodadas completas). */
+  myBonuses: RoundBonus[];
+  /** Rodada "em disputa": a menor com jogo ainda não encerrado (null = acabou tudo). */
+  currentRound: number | null;
+  /** Classificação geral (todos os usuários, todas as rodadas), já com bônus. */
   standings: StandingRow[];
   /** Elo por percentil de cada usuário (null = em posicionamento). */
   tiers: Map<string, Tier | null>;
@@ -61,7 +70,14 @@ export async function getUserGameContext(
     new Map(
       predictions
         .filter((p) => p.userId === userId)
-        .map((p) => [p.matchId, { homeGoals: p.homeGoals, awayGoals: p.awayGoals }]),
+        .map((p) => [
+          p.matchId,
+          {
+            homeGoals: p.homeGoals,
+            awayGoals: p.awayGoals,
+            isDouble: p.isDouble,
+          },
+        ]),
     ),
   );
 
@@ -73,7 +89,27 @@ export async function getUserGameContext(
     probabilities: m.difficulty,
   }));
 
-  const standings = computeStandings(users, rankingMatches, predictions);
+  const bonuses = computeRoundBonuses(
+    users.map((u) => u.id),
+    allMatches.map((m) => ({
+      id: m.id,
+      round: m.round,
+      kickoffAt: m.kickoffAt,
+      finished: m.status === "FINISHED",
+      homeScore: m.homeScore,
+      awayScore: m.awayScore,
+      probabilities: m.difficulty,
+    })),
+    predictions,
+  );
+
+  const standings = computeStandings(
+    users,
+    rankingMatches,
+    predictions,
+    undefined,
+    bonusPointsByUser(bonuses),
+  );
   const tiers = assignTiers(standings);
 
   const matchCountByRound = new Map<number, number>();
@@ -93,9 +129,15 @@ export async function getUserGameContext(
     roundChampion: champions.has(userId),
   };
 
+  const pendingRounds = allMatches
+    .filter((m) => m.round !== null && m.status !== "FINISHED")
+    .map((m) => m.round as number);
+
   return {
     stats,
     social,
+    myBonuses: bonuses.get(userId) ?? [],
+    currentRound: pendingRounds.length > 0 ? Math.min(...pendingRounds) : null,
     standings,
     tiers,
     myRow: standings.find((r) => r.userId === userId) ?? null,

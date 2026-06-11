@@ -219,3 +219,58 @@ describe("outcomeOf", () => {
     expect(outcomeOf({ homeGoals: h, awayGoals: a })).toBe(esperado);
   });
 });
+
+describe("Dobra — total ×2 (PLANO Fase 1)", () => {
+  it("dobra só o total; componentes ficam na base", () => {
+    const b = scorePrediction(
+      pred(2, 1),
+      { homeGoals: 2, awayGoals: 1 },
+      FAVORITO_CASA,
+      { double: true },
+    );
+    expect(b.doubled).toBe(true);
+    expect(b.winnerPoints).toBe(5);
+    expect(b.exactPoints).toBe(3);
+    expect(b.total).toBe(20); // base 10 (zebra 0: favorito) ×2
+  });
+
+  it("teto do jogo: exato + zebra máxima dobrados = 30", () => {
+    const b = scorePrediction(
+      pred(1, 0),
+      { homeGoals: 1, awayGoals: 0 },
+      ABSURDO_VISITANTE,
+      { double: true },
+    );
+    expect(b.total).toBe(30); // (10 + 5 de zebra) ×2
+  });
+
+  it("dobra em jogo zerado vale 0 e aparece como desperdiçada", () => {
+    const b = scorePrediction(
+      pred(2, 0),
+      { homeGoals: 0, awayGoals: 3 },
+      undefined,
+      { double: true },
+    );
+    expect(b.total).toBe(0);
+    expect(breakdownParts(b)).toContain("⚡ Dobra desperdiçada");
+  });
+
+  it("sem a opção, nada muda (doubled=false)", () => {
+    const b = scorePrediction(pred(1, 0), { homeGoals: 1, awayGoals: 0 });
+    expect(b.doubled).toBe(false);
+    expect(b.total).toBe(10);
+    expect(breakdownParts(b)).not.toContain("⚡ Dobra ×2");
+  });
+
+  it("breakdownParts marca a dobra antes do total", () => {
+    const b = scorePrediction(
+      pred(1, 0),
+      { homeGoals: 1, awayGoals: 0 },
+      undefined,
+      { double: true },
+    );
+    const parts = breakdownParts(b);
+    expect(parts).toContain("⚡ Dobra ×2");
+    expect(parts.at(-1)).toBe("Total 20");
+  });
+});

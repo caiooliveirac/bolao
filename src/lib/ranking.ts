@@ -21,6 +21,8 @@ export interface RankingMatch {
 export interface RankingPrediction extends ScoreInput {
   userId: string;
   matchId: string;
+  /** Dobra (Joker): total do jogo vale ×2. */
+  isDouble?: boolean;
 }
 
 export interface RankingUser {
@@ -44,6 +46,8 @@ export function computeStandings(
   finishedMatches: RankingMatch[],
   predictions: RankingPrediction[],
   round?: number,
+  /** Bônus de rodada (missão/early bird) já filtrados p/ a visão atual. */
+  bonusPoints?: Map<string, number>,
 ): StandingRow[] {
   const matches = new Map(
     finishedMatches
@@ -57,7 +61,7 @@ export function computeStandings(
       {
         userId: u.id,
         name: u.name,
-        total: 0,
+        total: bonusPoints?.get(u.id) ?? 0,
         exacts: 0,
         winners: 0,
         played: 0,
@@ -76,6 +80,7 @@ export function computeStandings(
       p,
       { homeGoals: match.homeScore, awayGoals: match.awayScore },
       match.probabilities,
+      { double: p.isDouble },
     );
     row.played += 1;
     row.total += s.total;

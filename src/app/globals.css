@@ -126,6 +126,71 @@ input:focus-visible {
   animation: bz-flamek 1.6s ease-in-out infinite;
 }
 
+/* animações dos bônus (Dobra/Escudo/tutorial) */
+@keyframes bz-zapk {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(240, 194, 75, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 14px 2px rgba(240, 194, 75, 0.25);
+  }
+}
+@keyframes bz-zap-iconk {
+  0%,
+  100% {
+    transform: rotate(-8deg) scale(1);
+  }
+  50% {
+    transform: rotate(8deg) scale(1.25);
+  }
+}
+@keyframes bz-shakek {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+@keyframes bz-flipk {
+  0% {
+    transform: rotateX(0);
+  }
+  50% {
+    transform: rotateX(90deg);
+    opacity: 0.2;
+  }
+  100% {
+    transform: rotateX(0);
+  }
+}
+
+.bz-zap {
+  animation: bz-zapk 1.8s ease-in-out infinite;
+}
+.bz-zap-icon {
+  display: inline-block;
+  animation: bz-zap-iconk 0.9s ease-in-out infinite;
+}
+.bz-shake {
+  animation: bz-shakek 0.45s ease-in-out both;
+}
+.bz-flip {
+  display: inline-block;
+  animation: bz-flipk 0.5s ease-in-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

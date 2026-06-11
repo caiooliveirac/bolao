@@ -2,6 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { auth } from "@/auth";
+import {
+  bonusPointsByUser,
+  computeRoundBonuses,
+  EARLY_BIRD_POINTS,
+  MISSION_POINTS,
+} from "@/lib/bonuses";
 import { db } from "@/lib/db";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { computeStandings, standingsDelta } from "@/lib/ranking";
@@ -45,17 +51,19 @@ export default async function RankingPage({
       ? { groupId: currentUser.groupId }
       : { id: session!.user.id };
 
-  const [users, finished, predictions, userBadges] = await Promise.all([
+  const [users, allMatches, predictions, userBadges] = await Promise.all([
     db.user.findMany({ where: usersWhere, select: { id: true, name: true } }),
-    db.match.findMany({
-      where: { status: "FINISHED", homeScore: { not: null } },
-      include: { difficulty: true },
-    }),
+    db.match.findMany({ include: { difficulty: true } }),
     db.prediction.findMany(),
     db.userBadge.findMany({ include: { badge: { select: { icon: true } } } }),
   ]);
 
   const badgesByUser = Map.groupBy(userBadges, (ub) => ub.userId);
+
+  const finished = allMatches.filter(
+    (m) =>
+      m.status === "FINISHED" && m.homeScore !== null && m.awayScore !== null,
+  );
 
   const rankingMatches = finished.map((m) => ({
     id: m.id,
@@ -65,20 +73,66 @@ export default async function RankingPage({
     probabilities: m.difficulty,
   }));
 
-  const standings = computeStandings(users, rankingMatches, predictions, round);
+  // Bônus de rodada (missão/early bird) — só de rodadas completas.
+  const bonuses = computeRoundBonuses(
+    users.map((u) => u.id),
+    allMatches.map((m) => ({
+      id: m.id,
+      round: m.round,
+      kickoffAt: m.kickoffAt,
+      finished: m.status === "FINISHED",
+      homeScore: m.homeScore,
+      awayScore: m.awayScore,
+      probabilities: m.difficulty,
+    })),
+    predictions,
+  );
+
+  const standings = computeStandings(
+    users,
+    rankingMatches,
+    predictions,
+    round,
+    bonusPointsByUser(bonuses, round),
+  );
 
   // Elo é sempre do ranking GERAL, mesmo olhando uma rodada isolada.
   const overall =
     round === undefined
       ? standings
-      : computeStandings(users, rankingMatches, predictions);
+      : computeStandings(
+          users,
+          rankingMatches,
+          predictions,
+          undefined,
+          bonusPointsByUser(bonuses),
+        );
   const tierByUser = assignTiers(overall);
+
+  // Selos da visão por rodada: missão cumprida / early bird.
+  const roundBonusByUser =
+    round === undefined
+      ? null
+      : new Map(
+          users.map((u) => [
+            u.id,
+            (bonuses.get(u.id) ?? []).find((b) => b.round === round) ?? null,
+          ]),
+        );
 
   // Movimentação (geral): compara com a classificação antes da rodada
   // mais recente que já tem jogo encerrado.
   const latestRound = Math.max(
     0,
     ...rankingMatches.map((m) => m.round ?? 0),
+  );
+  const bonusesBeforeLatest = new Map(
+    users.map((u) => [
+      u.id,
+      (bonuses.get(u.id) ?? [])
+        .filter((b) => b.round < latestRound)
+        .reduce((sum, b) => sum + b.points, 0),
+    ]),
   );
   const deltas =
     round === undefined && latestRound > 1
@@ -88,6 +142,8 @@ export default async function RankingPage({
             users,
             rankingMatches.filter((m) => (m.round ?? 0) < latestRound),
             predictions,
+            undefined,
+            bonusesBeforeLatest,
           ),
         )
       : null;
@@ -212,6 +268,17 @@ export default async function RankingPage({
                   );
                 })()}{" "}
                 · {row.exacts} exatos · {row.winners} vencedores{" "}
+                {(() => {
+                  const b = roundBonusByUser?.get(row.userId);
+                  if (!b) return null;
+                  return (
+                    <span className="text-gold">
+                      {b.missionDone &&
+                        ` ${b.mission.icon} missão +${MISSION_POINTS}`}
+                      {b.earlyBird && ` 🐦 early +${EARLY_BIRD_POINTS}`}
+                    </span>
+                  );
+                })()}{" "}
                 {(badgesByUser.get(row.userId) ?? [])
                   .map((ub) => ub.badge.icon)
                   .join(" ")}

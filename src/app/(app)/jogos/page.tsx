@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { auth } from "@/auth";
 import { MatchList } from "@/components/jogos/match-list";
 import type { MatchView, OtherPredictionView } from "@/components/jogos/types";
+import { BonusTutorial } from "@/components/tutorial/bonus-tutorial";
 import { db } from "@/lib/db";
 import { difficultyLabel } from "@/lib/difficulty/presets";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
@@ -71,6 +72,14 @@ export default async function JogosPage() {
 
   const mine = new Map(myPredictions.map((p) => [p.matchId, p]));
   const othersByMatch = Map.groupBy(otherPredictions, (p) => p.matchId);
+  const matchesById = new Map(matches.map((m) => [m.id, m]));
+
+  // Minha dobra de cada rodada (máx. 1 — invariante da action).
+  const myDoubleByRound = new Map(
+    myPredictions
+      .filter((p) => p.isDouble)
+      .map((p) => [matchesById.get(p.matchId)?.round ?? null, p.matchId]),
+  );
 
   const views: MatchView[] = matches.map((m) => {
     const locked = isMatchLocked(m, now);
@@ -83,7 +92,9 @@ export default async function JogosPage() {
 
     const myScore =
       result && myPred
-        ? scorePrediction(myPred, result, m.difficulty)
+        ? scorePrediction(myPred, result, m.difficulty, {
+            double: myPred.isDouble,
+          })
         : null;
 
     const others: OtherPredictionView[] = locked
@@ -91,11 +102,19 @@ export default async function JogosPage() {
           name: p.user.name,
           homeGoals: p.homeGoals,
           awayGoals: p.awayGoals,
+          isDouble: p.isDouble,
           total: result
-            ? scorePrediction(p, result, m.difficulty).total
+            ? scorePrediction(p, result, m.difficulty, { double: p.isDouble })
+                .total
             : null,
         }))
       : [];
+
+    const doubleMatchId = myDoubleByRound.get(m.round ?? null);
+    const doubleMatch =
+      doubleMatchId && doubleMatchId !== m.id
+        ? matchesById.get(doubleMatchId)
+        : null;
 
     return {
       id: m.id,
@@ -112,7 +131,17 @@ export default async function JogosPage() {
       awayScore: m.awayScore,
       locked,
       myPrediction: myPred
-        ? { homeGoals: myPred.homeGoals, awayGoals: myPred.awayGoals }
+        ? {
+            homeGoals: myPred.homeGoals,
+            awayGoals: myPred.awayGoals,
+            isDouble: myPred.isDouble,
+          }
+        : null,
+      myDoubleElsewhere: doubleMatch
+        ? {
+            label: `${doubleMatch.homeTeam} × ${doubleMatch.awayTeam}`,
+            locked: isMatchLocked(doubleMatch, now),
+          }
         : null,
       myBreakdown: myScore ? breakdownParts(myScore) : null,
       myTotal: myScore ? myScore.total : null,
@@ -123,9 +152,12 @@ export default async function JogosPage() {
 
   return (
     <main>
-      <h1 className="font-display mb-4 text-lg font-bold tracking-wide text-light uppercase">
-        Jogos
-      </h1>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h1 className="font-display text-lg font-bold tracking-wide text-light uppercase">
+          Jogos
+        </h1>
+        <BonusTutorial />
+      </div>
       <MatchList matches={views} />
     </main>
   );

@@ -4,6 +4,7 @@ export interface OtherPredictionView {
   name: string;
   homeGoals: number;
   awayGoals: number;
+  isDouble: boolean;
   total: number | null;
 }
 
@@ -22,7 +23,13 @@ export interface MatchView {
   awayScore: number | null;
   /** Calculado no servidor — o client nunca decide o lock. */
   locked: boolean;
-  myPrediction: { homeGoals: number; awayGoals: number } | null;
+  myPrediction: {
+    homeGoals: number;
+    awayGoals: number;
+    isDouble: boolean;
+  } | null;
+  /** Minha dobra desta rodada está em OUTRO jogo (null = não está). */
+  myDoubleElsewhere: { label: string; locked: boolean } | null;
   /** Linhas do breakdown (jogo encerrado com palpite meu). */
   myBreakdown: string[] | null;
   myTotal: number | null;

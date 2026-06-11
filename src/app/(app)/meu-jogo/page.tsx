@@ -3,8 +3,14 @@ import type { Metadata } from "next";
 import { auth } from "@/auth";
 import { BadgeCard } from "@/components/meu-jogo/badge-card";
 import { BadgeCelebration } from "@/components/meu-jogo/badge-celebration";
+import {
+  EARLY_BIRD_POINTS,
+  MISSION_POINTS,
+  missionForRound,
+} from "@/lib/bonuses";
 import { db } from "@/lib/db";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
+import { SHIELD_MAX } from "@/lib/gamification";
 import { breakdownParts } from "@/lib/scoring";
 import { TIERS } from "@/lib/tiers";
 import { getUserGameContext, syncUserBadges } from "@/lib/user-stats";
@@ -41,12 +47,16 @@ export default async function MeuJogoPage() {
     (a, b) => rarityOrder[a.rarity] - rarityOrder[b.rarity],
   );
 
+  const bonusTotal = ctx.myBonuses.reduce((sum, b) => sum + b.points, 0);
   const statBoxes = [
-    ["Pontos", stats.total, "🏆"],
+    ["Pontos", stats.total + bonusTotal, "🏆"],
     ["Exatos", stats.exacts, "🎯"],
     ["Sequência", stats.currentStreak, "🔥"],
     ["Recorde", stats.bestStreak, "📈"],
   ] as const;
+
+  const currentMission =
+    ctx.currentRound !== null ? missionForRound(ctx.currentRound) : null;
 
   return (
     <main className="space-y-5">
@@ -69,8 +79,8 @@ export default async function MeuJogoPage() {
           </h1>
           <p className="font-num tabular text-[13px] text-dim">
             {myTier && myRow
-              ? `${myRow.position}º de ${rankedCount} · ${stats.total} pts`
-              : `${stats.total} pts`}
+              ? `${myRow.position}º de ${rankedCount} · ${myRow.total} pts`
+              : `${stats.total + bonusTotal} pts`}
           </p>
         </div>
         {myTier && above && myRow && (
@@ -105,12 +115,70 @@ export default async function MeuJogoPage() {
             <p className="text-base">{icon}</p>
             <p className="font-num tabular text-2xl font-bold text-light">
               {value}
+              {label === "Sequência" && stats.shields > 0 && (
+                <span className="ml-1 align-middle text-sm" title="Escudos: seguram sua sequência num jogo zerado">
+                  {"🛡️".repeat(stats.shields)}
+                </span>
+              )}
             </p>
             <p className="text-[10.5px] tracking-wider text-dim uppercase">
               {label}
             </p>
           </div>
         ))}
+      </section>
+
+      <section className="rounded-2xl border border-line bg-pitch p-4">
+        <h2 className="font-display mb-2.5 text-sm font-bold tracking-wide text-light uppercase">
+          Bônus da rodada
+        </h2>
+        <div className="space-y-2 text-[12.5px]">
+          {currentMission && (
+            <p className="text-light">
+              <span className="mr-1">{currentMission.icon}</span>
+              <b>Missão da {ctx.currentRound}ª rodada:</b>{" "}
+              {currentMission.description}{" "}
+              <span className="text-gold">+{MISSION_POINTS} pts</span>
+              <span className="ml-1 text-dim">
+                (vale ao fechar a rodada)
+              </span>
+            </p>
+          )}
+          <p className="text-light">
+            🐦 <b>Early bird:</b> palpite todos os jogos da rodada com 24h+ de
+            antecedência <span className="text-gold">+{EARLY_BIRD_POINTS} pt</span>
+          </p>
+          <p className="text-light">
+            🛡️ <b>Escudo:</b> a cada 5 jogos pontuando você guarda um escudo
+            (máx. {SHIELD_MAX}) que segura sua sequência num jogo zerado
+            {stats.shields < SHIELD_MAX && stats.gamesToNextShield > 0 && (
+              <span className="text-dim">
+                {" "}
+                — faltam {stats.gamesToNextShield} para o próximo
+              </span>
+            )}
+          </p>
+          {ctx.myBonuses.length > 0 && (
+            <ul className="mt-1 space-y-1 border-t border-line pt-2">
+              {ctx.myBonuses.map((b) => (
+                <li key={b.round} className="text-dim">
+                  {b.round}ª rodada:{" "}
+                  {b.missionDone && (
+                    <span className="text-gold">
+                      {b.mission.icon} missão cumprida +{MISSION_POINTS}
+                    </span>
+                  )}
+                  {b.missionDone && b.earlyBird && " · "}
+                  {b.earlyBird && (
+                    <span className="text-gold">
+                      🐦 early bird +{EARLY_BIRD_POINTS}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
       <section>
@@ -152,7 +220,11 @@ export default async function MeuJogoPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="min-w-0 truncate text-[13px] text-light">
-                      {row.breakdown.total > 0 ? "✅" : "❌"}{" "}
+                      {row.breakdown.total > 0
+                        ? "✅"
+                        : row.shielded
+                          ? "🛡️"
+                          : "❌"}{" "}
                       {flag(m.homeTeam)} {m.homeTeam} {m.homeScore}–
                       {m.awayScore} {m.awayTeam} {flag(m.awayTeam)}
                     </p>

@@ -19,6 +19,11 @@ import {
 /** Placar exato abaixo desta chance (Poisson) conta para o Oráculo. */
 export const ORACULO_MAX_PROBABILITY = 0.05;
 
+/** Escudo de streak: ganha 1 a cada N jogos pontuando… */
+export const SHIELD_EVERY = 5;
+/** …guardando no máximo este tanto. */
+export const SHIELD_MAX = 2;
+
 export interface FinishedMatchInput {
   id: string;
   /** Ordenação cronológica é responsabilidade do chamador. */
@@ -28,10 +33,17 @@ export interface FinishedMatchInput {
   probabilities?: ThreeWayProbability | null;
 }
 
+export interface PredictionInput extends ScoreInput {
+  /** Dobra (Joker): o total deste jogo vale ×2. */
+  isDouble?: boolean;
+}
+
 export interface HistoryRow {
   matchId: string;
   prediction: ScoreInput;
   breakdown: ScoreBreakdown;
+  /** Jogo zerado em que um escudo segurou a sequência. */
+  shielded: boolean;
 }
 
 export interface UserStats {
@@ -45,17 +57,24 @@ export interface UserStats {
   bigZebraHits: number;
   /** Exatos improváveis: chance Poisson do placar < ORACULO_MAX_PROBABILITY. */
   improbableExacts: number;
+  /** Escudos de streak guardados (1 a cada SHIELD_EVERY jogos pontuando, máx. SHIELD_MAX). */
+  shields: number;
+  /** Escudos já consumidos segurando a sequência. */
+  shieldsUsed: number;
+  /** Jogos pontuando até o próximo escudo. */
+  gamesToNextShield: number;
   history: HistoryRow[];
 }
 
 /**
  * Estatísticas do usuário sobre os jogos encerrados, em ordem de kickoff.
  * Streak segue o protótipo: jogo encerrado pontuado (>0) estende; jogo
- * zerado OU encerrado sem palpite zera a sequência.
+ * zerado consome um escudo (se houver) ou zera; jogo encerrado SEM
+ * palpite sempre zera — escudo protege erro, não ausência.
  */
 export function computeUserStats(
   finishedInKickoffOrder: FinishedMatchInput[],
-  myPredictions: Map<string, ScoreInput>,
+  myPredictions: Map<string, PredictionInput>,
 ): UserStats {
   let total = 0;
   let exacts = 0;
@@ -65,6 +84,9 @@ export function computeUserStats(
   let bestStreak = 0;
   let bigZebraHits = 0;
   let improbableExacts = 0;
+  let shields = 0;
+  let shieldsUsed = 0;
+  let scoringGames = 0;
   const history: HistoryRow[] = [];
 
   for (const match of finishedInKickoffOrder) {
@@ -77,6 +99,7 @@ export function computeUserStats(
       prediction,
       { homeGoals: match.homeScore, awayGoals: match.awayScore },
       match.probabilities,
+      { double: prediction.isDouble },
     );
     played += 1;
     total += breakdown.total;
@@ -93,13 +116,23 @@ export function computeUserStats(
       );
       if (chance < ORACULO_MAX_PROBABILITY) improbableExacts += 1;
     }
+    let shielded = false;
     if (breakdown.total > 0) {
       currentStreak += 1;
       bestStreak = Math.max(bestStreak, currentStreak);
+      scoringGames += 1;
+      if (scoringGames % SHIELD_EVERY === 0) {
+        shields = Math.min(SHIELD_MAX, shields + 1);
+      }
+    } else if (shields > 0) {
+      // Escudo absorve o zero: sequência não cresce, mas sobrevive.
+      shields -= 1;
+      shieldsUsed += 1;
+      shielded = true;
     } else {
       currentStreak = 0;
     }
-    history.push({ matchId: match.id, prediction, breakdown });
+    history.push({ matchId: match.id, prediction, breakdown, shielded });
   }
 
   return {
@@ -111,6 +144,12 @@ export function computeUserStats(
     bestStreak,
     bigZebraHits,
     improbableExacts,
+    shields,
+    shieldsUsed,
+    gamesToNextShield:
+      shields >= SHIELD_MAX
+        ? 0
+        : SHIELD_EVERY - (scoringGames % SHIELD_EVERY),
     history,
   };
 }

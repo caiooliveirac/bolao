@@ -115,6 +115,9 @@ model Prediction {
   matchId   String
   homeGoals Int
   awayGoals Int
+  /// Dobra (Joker): pontos do jogo valem 2x. Máx. 1 por rodada por
+  /// usuário — invariante garantida na action, nunca no client.
+  isDouble  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

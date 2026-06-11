@@ -9,6 +9,7 @@
  *   +max(0, 2 − dist) proximidade, APENAS se não exato
  *   +getRarityBonus(prob) zebra, APENAS se acertou o 1X2, onde prob é a
  *      probabilidade (do snapshot travado) do resultado que ocorreu
+ *   ×2 no total se o palpite tem a Dobra (máx. 1 por rodada) → teto 30
  *
  * Sem snapshot → bônus de zebra = 0 (pontuação nunca bloqueia por falta
  * de dificuldade).
@@ -33,6 +34,8 @@ export interface ScoreBreakdown {
   exactPoints: 0 | 3;
   proximityPoints: number;
   rarityBonus: number;
+  /** Dobra aplicada: os componentes ficam na base, só o total vale ×2. */
+  doubled: boolean;
   total: number;
   exact: boolean;
   winnerOk: boolean;
@@ -73,6 +76,7 @@ export function scorePrediction(
   prediction: ScoreInput,
   result: ScoreInput,
   probabilities?: ThreeWayProbability | null,
+  options?: { double?: boolean },
 ): ScoreBreakdown {
   const predictedOutcome = outcomeOf(prediction);
   const outcome = outcomeOf(result);
@@ -97,18 +101,18 @@ export function scorePrediction(
       ? getRarityBonus(probabilityOf(probabilities, outcome))
       : 0;
 
+  const doubled = options?.double === true;
+  const base =
+    winnerPoints + goalDiffPoints + exactPoints + proximityPoints + rarityBonus;
+
   return {
     winnerPoints,
     goalDiffPoints,
     exactPoints,
     proximityPoints,
     rarityBonus,
-    total:
-      winnerPoints +
-      goalDiffPoints +
-      exactPoints +
-      proximityPoints +
-      rarityBonus,
+    doubled,
+    total: doubled ? base * 2 : base,
     exact,
     winnerOk,
     outcome,
@@ -128,6 +132,8 @@ export function breakdownParts(b: ScoreBreakdown): string[] {
   if (b.proximityPoints > 0) parts.push(`Proximidade +${b.proximityPoints}`);
   if (b.rarityBonus > 0) parts.push(`Zebra +${b.rarityBonus}`);
   if (parts.length === 0) parts.push("Errou tudo");
+  if (b.doubled && b.total > 0) parts.push("⚡ Dobra ×2");
+  if (b.doubled && b.total === 0) parts.push("⚡ Dobra desperdiçada");
   parts.push(`Total ${b.total}`);
   return parts;
 }

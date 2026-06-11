@@ -48,6 +48,7 @@ function predictionHint(
 export function MatchCard({ match }: { match: MatchView }) {
   const [home, setHome] = useState(match.myPrediction?.homeGoals ?? 0);
   const [away, setAway] = useState(match.myPrediction?.awayGoals ?? 0);
+  const [double, setDouble] = useState(match.myPrediction?.isDouble ?? false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showOthers, setShowOthers] = useState(false);
@@ -56,9 +57,12 @@ export function MatchCard({ match }: { match: MatchView }) {
   const dirty =
     !match.myPrediction ||
     match.myPrediction.homeGoals !== home ||
-    match.myPrediction.awayGoals !== away;
+    match.myPrediction.awayGoals !== away ||
+    match.myPrediction.isDouble !== double;
 
   const hint = predictionHint(match, home, away);
+  // Dobra presa em outro jogo da rodada que já travou: aqui não dá mais.
+  const doubleBlocked = match.myDoubleElsewhere?.locked === true;
 
   const save = () =>
     startTransition(async () => {
@@ -67,6 +71,7 @@ export function MatchCard({ match }: { match: MatchView }) {
         matchId: match.id,
         homeGoals: home,
         awayGoals: away,
+        isDouble: double,
       });
       if (result.error) setError(result.error);
       else {
@@ -163,6 +168,29 @@ export function MatchCard({ match }: { match: MatchView }) {
         <div className="mt-3 flex flex-col items-center gap-1.5">
           <button
             type="button"
+            onClick={() => !doubleBlocked && setDouble((v) => !v)}
+            disabled={doubleBlocked}
+            aria-pressed={double}
+            title="Dobra: 1 por rodada, os pontos deste jogo valem ×2"
+            className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11.5px] font-semibold transition-all ${
+              double
+                ? "bz-zap border-gold bg-gold/15 text-gold"
+                : doubleBlocked
+                  ? "cursor-not-allowed border-line text-dim opacity-60"
+                  : "border-line text-dim hover:border-gold/50 hover:text-gold"
+            }`}
+          >
+            <span className={double ? "bz-zap-icon" : ""}>⚡</span>
+            {double
+              ? "Dobra ativa — vale ×2!"
+              : doubleBlocked
+                ? `Dobra travada em ${match.myDoubleElsewhere!.label}`
+                : match.myDoubleElsewhere
+                  ? `Mover dobra de ${match.myDoubleElsewhere.label} p/ cá`
+                  : "Usar dobra da rodada aqui"}
+          </button>
+          <button
+            type="button"
             onClick={save}
             disabled={pending || (!dirty && !!match.myPrediction)}
             className={`min-h-11 rounded-xl px-6 py-2.5 text-[13px] font-semibold transition-colors ${
@@ -200,6 +228,12 @@ export function MatchCard({ match }: { match: MatchView }) {
         </div>
       )}
 
+      {match.locked && match.myPrediction?.isDouble && !match.myBreakdown && (
+        <p className="mt-2 text-center text-[11.5px] font-semibold text-gold">
+          ⚡ Sua dobra está neste jogo — pontos valem ×2
+        </p>
+      )}
+
       {match.locked && (
         <div className="mt-2.5">
           <button
@@ -221,7 +255,10 @@ export function MatchCard({ match }: { match: MatchView }) {
                   key={i}
                   className="flex items-center justify-between rounded-lg bg-pitch-2 px-3 py-1.5 text-[12.5px] text-light"
                 >
-                  <span>{o.name}</span>
+                  <span>
+                    {o.name}
+                    {o.isDouble && <span className="ml-1 text-gold">⚡</span>}
+                  </span>
                   <span className="font-num tabular text-dim">
                     {o.homeGoals}×{o.awayGoals}
                     {o.total !== null && (
