@@ -38,6 +38,43 @@ function safeCallbackUrl(raw: FormDataEntryValue | null): string {
   return url.startsWith("/") && !url.startsWith("//") ? url : "/jogos";
 }
 
+/**
+ * Avisa os organizadores (role ADMIN) que alguém se cadastrou, para que possam
+ * validar e colocar no grupo. Falha de email nunca bloqueia o cadastro.
+ */
+async function notifyAdminsOfNewUser(
+  newUser: { name: string; email: string },
+): Promise<void> {
+  try {
+    const admins = await db.user.findMany({
+      where: { role: "ADMIN" },
+      select: { email: true },
+    });
+    if (admins.length === 0) return;
+
+    const link = `${appBaseUrl()}/admin`;
+    await Promise.all(
+      admins.map((admin) =>
+        sendMail({
+          to: admin.email,
+          subject: `Bolão — novo cadastro: ${newUser.name}`,
+          text: [
+            "Alguém acabou de se cadastrar no Bolão:",
+            "",
+            `Nome:  ${newUser.name}`,
+            `Email: ${newUser.email}`,
+            "",
+            "Abra o painel para validar e colocar no ecossistema:",
+            link,
+          ].join("\n"),
+        }),
+      ),
+    );
+  } catch (error) {
+    console.error("[mail] falha ao avisar admins do novo cadastro:", error);
+  }
+}
+
 // ─── Cadastro ──────────────────────────────────────────────────────────────
 
 export async function registerAction(
@@ -61,6 +98,10 @@ export async function registerAction(
   await db.user.create({
     data: { name, email, passwordHash: await hashPassword(password) },
   });
+
+  // Avisa os organizadores antes do redirect do login (fire-and-forget seria
+  // morto pelo redirect; aguardamos, mas erro de email não bloqueia o cadastro).
+  await notifyAdminsOfNewUser({ name, email });
 
   // Login automático após o cadastro.
   try {

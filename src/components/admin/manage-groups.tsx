@@ -34,6 +34,7 @@ export function ManageGroups({
   const [users, setUsers] = useState(initialUsers);
   const [newGroupName, setNewGroupName] = useState("");
   const [dragOver, setDragOver] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const draggingUser = useRef<string | null>(null);
   const dragEnterCount = useRef<Map<string, number>>(new Map());
@@ -41,13 +42,9 @@ export function ManageGroups({
   const ungrouped = users.filter((u) => !u.groupId);
   const byGroup = (id: string) => users.filter((u) => u.groupId === id);
 
-  function handleDrop(targetGroupId: string | null) {
-    const userId = draggingUser.current;
-    draggingUser.current = null;
-    dragEnterCount.current.clear();
-    setDragOver(null);
-    if (!userId) return;
-
+  /** Move um usuário para um grupo (otimista; reverte se a action falhar). */
+  function moveUser(userId: string, targetGroupId: string | null) {
+    setMenuFor(null);
     const user = users.find((u) => u.id === userId);
     if (!user || user.groupId === targetGroupId) return;
 
@@ -60,6 +57,15 @@ export function ManageGroups({
       const res = await assignUserToGroupAction(userId, targetGroupId);
       if (!res.ok) setUsers(prev);
     });
+  }
+
+  function handleDrop(targetGroupId: string | null) {
+    const userId = draggingUser.current;
+    draggingUser.current = null;
+    dragEnterCount.current.clear();
+    setDragOver(null);
+    if (!userId) return;
+    moveUser(userId, targetGroupId);
   }
 
   function handleDragEnter(colKey: string) {
@@ -162,7 +168,8 @@ export function ManageGroups({
 
       {groups.length === 0 && (
         <p className="text-[12px] text-dim">
-          Crie um ecossistema acima e arraste os participantes para dentro dele.
+          Crie um ecossistema acima e arraste (ou toque em ⋯) para mover os
+          participantes para dentro dele.
         </p>
       )}
 
@@ -228,14 +235,54 @@ export function ManageGroups({
                       dragEnterCount.current.clear();
                       setDragOver(null);
                     }}
-                    className="cursor-grab rounded-lg border border-line bg-pitch px-2.5 py-1.5 select-none active:cursor-grabbing active:opacity-50"
+                    className="relative flex cursor-grab items-center gap-1 rounded-lg border border-line bg-pitch px-2.5 py-1.5 select-none active:cursor-grabbing active:opacity-50"
                   >
-                    <p className="truncate text-xs font-semibold text-light">
-                      {user.name}
-                    </p>
-                    <p className="truncate text-[10px] text-dim">
-                      {user.email}
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-light">
+                        {user.name}
+                      </p>
+                      <p className="truncate text-[10px] text-dim">
+                        {user.email}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      draggable={false}
+                      title="Mover para outro ecossistema"
+                      onClick={() =>
+                        setMenuFor((id) => (id === user.id ? null : user.id))
+                      }
+                      className="-mr-1 shrink-0 rounded-md px-1.5 py-1 text-sm leading-none text-dim hover:bg-pitch-2 hover:text-light"
+                    >
+                      ⋯
+                    </button>
+                    {menuFor === user.id && (
+                      <div
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+                        onClick={() => setMenuFor(null)}
+                      >
+                        <div
+                          className="max-h-[70vh] w-full max-w-xs overflow-y-auto rounded-xl border border-line bg-pitch-2 py-2 shadow-xl"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <p className="px-4 py-1 text-[10px] font-bold tracking-wide text-dim uppercase">
+                            Mover {user.name} para
+                          </p>
+                          {columns
+                            .filter((dest) => dest.groupId !== user.groupId)
+                            .map((dest) => (
+                              <button
+                                key={dest.key}
+                                type="button"
+                                onClick={() => moveUser(user.id, dest.groupId)}
+                                className="block w-full truncate px-4 py-2.5 text-left text-sm text-light hover:bg-gold/15 hover:text-gold"
+                              >
+                                {dest.label}
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
                 {col.users.length === 0 && (
