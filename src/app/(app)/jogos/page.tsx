@@ -4,16 +4,42 @@ import { auth } from "@/auth";
 import { MatchList } from "@/components/jogos/match-list";
 import type { MatchView, OtherPredictionView } from "@/components/jogos/types";
 import { db } from "@/lib/db";
+import { difficultyLabel } from "@/lib/difficulty/presets";
+import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { isMatchLocked } from "@/lib/matches";
-import { breakdownParts, scorePrediction } from "@/lib/scoring";
+import {
+  breakdownParts,
+  getRarityBonus,
+  scorePrediction,
+  type ThreeWayProbability,
+} from "@/lib/scoring";
 import { flag } from "@/lib/wc2026";
 
 export const metadata: Metadata = { title: "Jogos — Bolão da Copa 2026" };
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+function difficultyView(p: ThreeWayProbability) {
+  const underdogProb = Math.min(
+    p.homeWinProbability,
+    p.drawProbability,
+    p.awayWinProbability,
+  );
+  const maxBonus = getRarityBonus(underdogProb);
+  return {
+    label: difficultyLabel(p),
+    zebraHint: maxBonus >= 2 ? `🦓 zebra pode render até +${maxBonus}` : null,
+    tooltip: `Chances estimadas — mandante ${pct(p.homeWinProbability)} · empate ${pct(p.drawProbability)} · visitante ${pct(p.awayWinProbability)}`,
+  };
+}
 
 export default async function JogosPage() {
   const session = await auth();
   const userId = session!.user.id;
   const now = new Date();
+
+  // Lazy lock (SPEC §5): leitura pós-kickoff congela snapshots devidos.
+  await lockDueSnapshots(now);
 
   const [matches, myPredictions] = await Promise.all([
     db.match.findMany({
@@ -84,6 +110,7 @@ export default async function JogosPage() {
       myBreakdown: myScore ? breakdownParts(myScore) : null,
       myTotal: myScore ? myScore.total : null,
       others,
+      difficulty: m.difficulty ? difficultyView(m.difficulty) : null,
     };
   });
 

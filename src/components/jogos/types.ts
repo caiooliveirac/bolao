@@ -28,4 +28,10 @@ export interface MatchView {
   myTotal: number | null;
   /** Palpites da galera — preenchido pelo servidor SÓ após o kickoff. */
   others: OtherPredictionView[];
+  /** Dificuldade qualitativa (SPEC §7) — números só no tooltip. */
+  difficulty: {
+    label: string;
+    zebraHint: string | null;
+    tooltip: string;
+  } | null;
 }

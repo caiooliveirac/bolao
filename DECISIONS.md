@@ -119,6 +119,39 @@ gerado pelo pnpm 10. Lockfile regenerado sob as políticas novas (exceção
 registrada para @types/nodemailer@7.0.12); CI alinhado em pnpm 11 — mesma
 major da EC2 (11.12).
 
+## Fase 4 — Dificuldade (2026-06-11) + deploy antecipado
+
+### 17. Deploy antecipado da Fase 6 (pedido do dono)
+
+bolao.mnrs.com.br foi ao ar durante a Fase 4: banco `bolao` no Postgres
+nativo, nginx com Cloudflare Origin cert wildcard compartilhado do host
+(sem certbot — nuvem laranja na frente), runner self-hosted `bolao-ec2`
+(ARM64/Graviton — o host é aarch64), `DEPLOY_ENABLED=1`. O que sobra para
+a Fase 6: OPS.md completo e SES para email.
+
+### 18. Preset "favorito absurdo" usa 0.07 para o azarão, não 0.08
+
+O SPEC §5 cita presets "até 0.78/0.14/0.08", mas o critério de pronto da
+Fase 4 exige que a zebra contra favorito absurdo renda **+5** — e
+`getRarityBonus(0.08) = 4` pela função canônica (§4), que prevalece.
+Ajustado para 0.79/0.14/0.07, cuja faixa `p < 0.08` dá +5. Teste cobre.
+
+### 19. Cadeia de fallback: manual vive como snapshot
+
+Na cadeia do SPEC ("snapshot salvo → manual/admin → externo → manual →
+equilibrado"), a escolha manual do admin é persistida como snapshot no
+momento da seleção — os dois primeiros elos são a mesma consulta. O
+código consulta snapshot, roda providers computáveis (Elo por flag,
+externo por env, cada um cercado de try/catch) e cai no preset
+equilibrado com confiança LOW. Nenhuma falha de provider propaga.
+
+### 20. Lock duplo: lazy na leitura + cron a cada 10min
+
+`lockDueSnapshots` roda no topo de /jogos e /ranking (após o primeiro
+lock vira no-op, zero escrita) e também no cron systemd
+(`deploy/systemd/bolao-cron.*`), que ainda promove SCHEDULED→LIVE como
+segunda tranca de palpites. `lockedAt` recebe exatamente `kickoffAt`.
+
 ### 7. Datas sempre UTC no banco
 
 `WC_SEED` mantém os horários de Brasília do protótipo (legibilidade), e

@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { computeStandings } from "@/lib/ranking";
 
 export const metadata: Metadata = { title: "Ranking — Bolão da Copa 2026" };
@@ -23,6 +24,9 @@ export default async function RankingPage({
   const round = ["1", "2", "3"].includes(rodada ?? "")
     ? Number(rodada)
     : undefined;
+
+  // Pontuação lê do snapshot travado — garante o lazy lock antes.
+  await lockDueSnapshots();
 
   const [users, finished, predictions] = await Promise.all([
     db.user.findMany({ select: { id: true, name: true } }),

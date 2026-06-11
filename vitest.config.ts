@@ -11,5 +11,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // Módulos importam @/env (t3-env valida no import) — carrega o .env.
+    setupFiles: ["dotenv/config"],
   },
 });

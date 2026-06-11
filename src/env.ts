@@ -18,6 +18,18 @@ export const env = createEnv({
     // Em dev pode ficar vazia — links de email caem no localhost.
     AUTH_URL: z.url().optional(),
 
+    // Protege /api/cron/lock-matches (systemd timer a cada 10min).
+    CRON_SECRET: z.string().min(16).optional(),
+
+    // Provider externo de dificuldade (Fase 4); ausente → pulado na cadeia.
+    EXTERNAL_PREDICTION_URL: z.url().optional(),
+
+    // Provider 2 (Elo/FIFA) — desligado por padrão (SPEC §5).
+    DIFFICULTY_ELO_ENABLED: z
+      .string()
+      .default("0")
+      .transform((v) => v === "1" || v === "true"),
+
     // SMTP do "esqueci minha senha". Sem SMTP_HOST → loga no console.
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().int().default(587),
@@ -31,6 +43,9 @@ export const env = createEnv({
     NODE_ENV: process.env.NODE_ENV,
     AUTH_SECRET: process.env.AUTH_SECRET,
     AUTH_URL: process.env.AUTH_URL,
+    CRON_SECRET: process.env.CRON_SECRET,
+    EXTERNAL_PREDICTION_URL: process.env.EXTERNAL_PREDICTION_URL,
+    DIFFICULTY_ELO_ENABLED: process.env.DIFFICULTY_ELO_ENABLED,
     SMTP_HOST: process.env.SMTP_HOST,
     SMTP_PORT: process.env.SMTP_PORT,
     SMTP_USER: process.env.SMTP_USER,

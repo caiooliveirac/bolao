@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import {
+  DifficultyForm,
+  type AdminDifficultyView,
+} from "@/components/admin/difficulty-form";
 import { ResultForm, type AdminMatchView } from "@/components/admin/result-form";
 import { db } from "@/lib/db";
 import { flag } from "@/lib/wc2026";
@@ -14,17 +18,44 @@ export default async function AdminPage() {
   if (session?.user?.role !== "ADMIN") redirect("/jogos");
 
   const now = new Date();
-  const [users, matchesTotal, started] = await Promise.all([
-    db.user.count(),
-    db.match.count(),
-    db.match.findMany({
-      where: { kickoffAt: { lte: now } },
-      orderBy: { kickoffAt: "desc" },
-      include: { _count: { select: { predictions: true } } },
-    }),
-  ]);
+  const [users, matchesTotal, started, allMatches, auditLog] =
+    await Promise.all([
+      db.user.count(),
+      db.match.count(),
+      db.match.findMany({
+        where: { kickoffAt: { lte: now } },
+        orderBy: { kickoffAt: "desc" },
+        include: { _count: { select: { predictions: true } } },
+      }),
+      db.match.findMany({
+        orderBy: { kickoffAt: "asc" },
+        include: { difficulty: true },
+      }),
+      db.difficultyAuditLog.findMany({
+        orderBy: { changedAt: "desc" },
+        take: 20,
+        include: {
+          author: { select: { name: true } },
+          match: { select: { homeTeam: true, awayTeam: true } },
+        },
+      }),
+    ]);
 
   const pendentes = started.filter((m) => m.status !== "FINISHED").length;
+
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const difficultyViews: AdminDifficultyView[] = allMatches.map((m) => ({
+    matchId: m.id,
+    label: `${flag(m.homeTeam)} ${m.homeTeam} × ${m.awayTeam} ${flag(m.awayTeam)}`,
+    round: m.round,
+    group: m.group,
+    locked: m.difficulty?.lockedAt != null || m.kickoffAt <= now,
+    currentLabel: m.difficulty?.notes ?? null,
+    currentSource: m.difficulty?.source ?? null,
+    currentProbs: m.difficulty
+      ? `${pct(m.difficulty.homeWinProbability)} / ${pct(m.difficulty.drawProbability)} / ${pct(m.difficulty.awayWinProbability)}`
+      : null,
+  }));
 
   const views: AdminMatchView[] = started.map((m) => ({
     id: m.id,
@@ -80,9 +111,62 @@ export default async function AdminPage() {
         )}
       </section>
 
-      <p className="text-[13px] text-dim">
-        Dificuldade dos jogos, audit log e export CSV chegam na Fase 4.
-      </p>
+      <section>
+        <h2 className="font-display mb-3 text-sm font-bold tracking-wide text-light uppercase">
+          Dificuldade dos jogos
+        </h2>
+        <p className="mb-3 text-[12px] text-dim">
+          Presets do provider manual. Após o kickoff o snapshot trava;
+          alterações passam a exigir justificativa e ficam no audit log.
+        </p>
+        {[1, 2, 3].map((round) => (
+          <details key={round} className="mb-2" open={round === 1}>
+            <summary className="font-display cursor-pointer py-2 text-xs font-bold tracking-wide text-gold uppercase">
+              {round}ª rodada
+            </summary>
+            <ul className="space-y-2">
+              {difficultyViews
+                .filter((v) => v.round === round)
+                .map((v) => (
+                  <DifficultyForm key={v.matchId} view={v} />
+                ))}
+            </ul>
+          </details>
+        ))}
+      </section>
+
+      <section>
+        <h2 className="font-display mb-3 text-sm font-bold tracking-wide text-light uppercase">
+          Audit log de dificuldade
+        </h2>
+        {auditLog.length === 0 ? (
+          <p className="text-[13px] text-dim">
+            Nenhuma alteração pós-kickoff registrada.
+          </p>
+        ) : (
+          <ul className="space-y-1.5">
+            {auditLog.map((entry) => (
+              <li
+                key={entry.id}
+                className="rounded-lg border border-line bg-pitch px-3 py-2 text-[12px] text-dim"
+              >
+                <span className="text-light">
+                  {entry.match.homeTeam} × {entry.match.awayTeam}
+                </span>{" "}
+                · {entry.author.name} ·{" "}
+                {entry.changedAt.toLocaleString("pt-BR", {
+                  timeZone: "America/Sao_Paulo",
+                })}
+                {entry.reason && (
+                  <span className="block text-light/80">
+                    “{entry.reason}”
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </main>
   );
 }

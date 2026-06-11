@@ -1,0 +1,63 @@
+# Deploy — bolao.mnrs.com.br
+
+Produção roda na EC2 (`ssh samu`), padrão da casa:
+
+- **App**: `/home/ubuntu/bolao`, PM2 `bolao-web`, porta **3011**
+- **Banco**: Postgres 16 nativo do host, database `bolao` (user `bolao`)
+- **nginx**: `deploy/nginx/bolao.conf` → sites-available/enabled
+- **SSL**: Cloudflare Origin cert wildcard `*.mnrs.com.br` (compartilhado);
+  nuvem laranja na Cloudflare na frente — sem certbot neste host
+- **CI/CD**: runner self-hosted do repo (label `bolao`) roda
+  `scripts/deploy-production.sh` a cada push verde em `main`
+  (var de repositório `DEPLOY_ENABLED=1` liga o job)
+- **Cron** (Fase 4): systemd timer `bolao-cron.timer` chama
+  `/api/cron/lock-matches` a cada 10 min com `CRON_SECRET`
+
+## Bootstrap feito uma única vez (registro de como foi montado)
+
+```bash
+# banco
+sudo -u postgres psql -c "CREATE ROLE bolao LOGIN PASSWORD '...';"
+sudo -u postgres psql -c "CREATE DATABASE bolao OWNER bolao;"
+
+# app
+gh repo clone caiooliveirac/bolao /home/ubuntu/bolao
+# criar /home/ubuntu/bolao/.env.production (ver .env.example)
+
+# nginx
+sudo cp deploy/nginx/bolao.conf /etc/nginx/sites-available/bolao.mnrs.com.br
+sudo ln -s /etc/nginx/sites-available/bolao.mnrs.com.br /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+
+# runner self-hosted (label "bolao")
+mkdir ~/actions-runner-bolao && cd ~/actions-runner-bolao
+# tarball oficial do actions/runner + config.sh com token de registro do repo
+./config.sh --url https://github.com/caiooliveirac/bolao --token <TOKEN> \
+  --name bolao-ec2 --labels bolao --unattended
+sudo ./svc.sh install ubuntu && sudo ./svc.sh start
+
+# liga o job de deploy
+gh variable set DEPLOY_ENABLED --body 1 -R caiooliveirac/bolao
+
+# primeiro deploy
+cd /home/ubuntu/bolao && bash scripts/deploy-production.sh
+```
+
+## DNS
+
+| host | tipo | destino | proxy |
+|---|---|---|---|
+| `bolao.mnrs.com.br` | A/CNAME | EC2 | 🟠 laranja |
+| `xn--bolo-ioa.mnrs.com.br` | A/CNAME | EC2 | 🟠 laranja (punycode de `bolão.mnrs.com.br`; nginx redireciona 301 para o canônico) |
+
+## Operação
+
+```bash
+pm2 logs bolao-web            # logs do app
+pm2 reload ecosystem.config.cjs --update-env   # reload manual
+sudo systemctl reload nginx
+gh run list -R caiooliveirac/bolao             # histórico de deploys
+```
+
+Rollback: `git checkout <sha-anterior> && bash scripts/deploy-production.sh`
+(ou re-rodar o workflow do commit anterior pelo GitHub Actions).

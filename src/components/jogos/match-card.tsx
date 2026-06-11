@@ -66,6 +66,19 @@ export function MatchCard({ match }: { match: MatchView }) {
       {match.venue && (
         <p className="mt-1 text-[11px] text-dim">📍 {match.venue}</p>
       )}
+      {match.difficulty && (
+        <p
+          className="mt-1 cursor-help text-[11px] text-dim"
+          title={match.difficulty.tooltip}
+        >
+          ⚖️ {match.difficulty.label}
+          {match.difficulty.zebraHint && (
+            <span className="ml-2 text-gold">
+              {match.difficulty.zebraHint}
+            </span>
+          )}
+        </p>
+      )}
 
       <div className="mt-3 grid grid-cols-[1fr_auto_auto_auto_1fr] items-center gap-2.5">
         <div className="text-right">
