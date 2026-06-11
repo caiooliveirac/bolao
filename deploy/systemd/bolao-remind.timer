@@ -1,0 +1,10 @@
+[Unit]
+Description=Bolão — lembrete diário de palpites (12:00 UTC = 09:00 Brasília)
+
+[Timer]
+OnCalendar=*-*-* 12:00:00
+Persistent=false
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

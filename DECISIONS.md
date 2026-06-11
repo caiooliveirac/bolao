@@ -180,3 +180,35 @@ mata-mata, fora do escopo da fase de grupos).
 `WC_SEED` mantém os horários de Brasília do protótipo (legibilidade), e
 `buildGroupStageMatches()` converte para UTC na construção do `Date`.
 Exibição no fuso do usuário fica na camada de UI (Fase 3+).
+
+## Pós-lançamento — Gamificação 2.0 (2026-06-11)
+
+### 24. Elos por percentil substituem os níveis fixos
+
+Os níveis por faixa de 25 pts (Estreante→Lenda) saíram. O status agora é
+um ELO relativo à classificação geral (Grão-Mestre 4% · Mestre 8% ·
+Diamante 13% · Platina 18% · Ouro 22% · Prata 20% · Bronze 15%), com
+cota mínima de 1 por elo — com 7+ ranqueados todo elo tem alguém e o
+líder é sempre Grão-Mestre. Com menos de 7, preenche do topo. Quem nunca
+pontuou fica "em posicionamento" (sem elo). Empates compartilham o elo.
+Tudo derivado on-the-fly (coerente com #21) em `src/lib/tiers.ts`.
+
+### 25. Três badges novas: Oráculo, Na Contramão, Campeão da Rodada
+
+- **Oráculo (LENDÁRIA)**: placar exato cuja chance Poisson (derivada do
+  snapshot travado, `lambdasFromThreeWay`) era < 5%. Sem snapshot, o
+  exato não é avaliável e não conta.
+- **Na Contramão (RARA)**: acertou o 1X2 de um jogo com 3+ palpites em
+  que a maioria ESTRITA errou.
+- **Campeão da Rodada (ÉPICA)**: 1º lugar (empate compartilha) de uma
+  rodada com TODOS os jogos encerrados.
+As duas últimas dependem do grupo — entram por `SocialBadgeInput`,
+calculadas em `getUserGameContext`. Desbloqueio continua persistido e
+irrevogável (#21).
+
+### 26. Lembrete diário stateless
+
+`/api/cron/remind-predictions` (timer 12:00 UTC) emaila quem tem jogo
+sem palpite nas próximas 24h. Sem tabela de controle: janela de 24h +
+disparo diário único ⇒ cada jogo cai em exatamente uma janela;
+`Persistent=false` no timer evita reenvio em catch-up após downtime.

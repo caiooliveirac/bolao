@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   computeUserStats,
+  countContramaoHits,
   earnedBadgeIds,
-  levelInfo,
   type FinishedMatchInput,
 } from "./gamification";
 
@@ -22,24 +22,6 @@ const matchAt = (
 
 const preds = (entries: Array<[string, number, number]>) =>
   new Map(entries.map(([id, h, a]) => [id, { homeGoals: h, awayGoals: a }]));
-
-describe("levelInfo — faixas de 25 pts", () => {
-  it.each([
-    [0, "Estreante", 0],
-    [24, "Estreante", 96],
-    [25, "Reserva", 0],
-    [49, "Reserva", 96],
-    [50, "Titular", 0],
-    [75, "Capitão", 0],
-    [100, "Craque", 0],
-    [125, "Lenda", 100],
-    [999, "Lenda", 100],
-  ])("%i pts → %s (%i%%)", (points, name, percent) => {
-    const lv = levelInfo(points);
-    expect(lv.name).toBe(name);
-    expect(lv.percent).toBe(percent);
-  });
-});
 
 describe("computeUserStats — streaks", () => {
   it("estende streak em jogos pontuados e guarda o recorde", () => {
@@ -60,7 +42,6 @@ describe("computeUserStats — streaks", () => {
     expect(stats.total).toBe(27);
     expect(stats.currentStreak).toBe(1);
     expect(stats.bestStreak).toBe(2);
-    expect(stats.level.name).toBe("Reserva");
   });
 
   it("jogo encerrado sem palpite zera a sequência", () => {
@@ -161,6 +142,48 @@ describe("earnedBadgeIds — regras do SPEC §6", () => {
     expect(earnedBadgeIds(duasZebras)).toContain("cacador-de-zebras");
   });
 
+  it("Oráculo: placar exato com chance Poisson < 5%", () => {
+    const equilibrado = {
+      homeWinProbability: 0.36,
+      drawProbability: 0.28,
+      awayWinProbability: 0.36,
+    };
+    // 3×1 num jogo equilibrado (λ≈1.2): ~3% de chance → improvável.
+    const cravada = computeUserStats(
+      [matchAt("m01", 3, 1, equilibrado)],
+      preds([["m01", 3, 1]]),
+    );
+    expect(cravada.improbableExacts).toBe(1);
+    expect(earnedBadgeIds(cravada)).toContain("oraculo");
+
+    // 1×0 é o arroz-com-feijão (~11%) → não conta.
+    const comum = computeUserStats(
+      [matchAt("m01", 1, 0, equilibrado)],
+      preds([["m01", 1, 0]]),
+    );
+    expect(comum.improbableExacts).toBe(0);
+    expect(earnedBadgeIds(comum)).not.toContain("oraculo");
+
+    // Sem snapshot de probabilidades, exato improvável não é avaliável.
+    const semProbs = computeUserStats(
+      [matchAt("m01", 3, 1)],
+      preds([["m01", 3, 1]]),
+    );
+    expect(semProbs.improbableExacts).toBe(0);
+  });
+
+  it("badges sociais: Na Contramão e Campeão da Rodada", () => {
+    const vazio = computeUserStats([], preds([]));
+    expect(
+      earnedBadgeIds(vazio, { contramaoHits: 1, roundChampion: false }),
+    ).toContain("na-contramao");
+    expect(
+      earnedBadgeIds(vazio, { contramaoHits: 0, roundChampion: true }),
+    ).toContain("campeao-da-rodada");
+    expect(earnedBadgeIds(vazio)).not.toContain("na-contramao");
+    expect(earnedBadgeIds(vazio)).not.toContain("campeao-da-rodada");
+  });
+
   it("bônus fraco de zebra (+1/+2) não conta para o Caçador", () => {
     const leve = {
       homeWinProbability: 0.45,
@@ -176,5 +199,50 @@ describe("earnedBadgeIds — regras do SPEC §6", () => {
     );
     expect(stats.bigZebraHits).toBe(0);
     expect(earnedBadgeIds(stats)).not.toContain("cacador-de-zebras");
+  });
+});
+
+describe("countContramaoHits", () => {
+  const finished = [matchAt("m01", 1, 0)];
+  const pred = (userId: string, h: number, a: number) => ({
+    userId,
+    matchId: "m01",
+    homeGoals: h,
+    awayGoals: a,
+  });
+
+  it("acertou o 1X2 que a maioria errou → 1 hit", () => {
+    const hits = countContramaoHits("eu", finished, [
+      pred("eu", 2, 0), // acertou HOME
+      pred("a", 0, 1), // errou
+      pred("b", 1, 1), // errou
+    ]);
+    expect(hits).toBe(1);
+  });
+
+  it("maioria também acertou → não conta", () => {
+    const hits = countContramaoHits("eu", finished, [
+      pred("eu", 2, 0),
+      pred("a", 1, 0),
+      pred("b", 0, 1),
+    ]);
+    expect(hits).toBe(0);
+  });
+
+  it("menos de 3 palpites no jogo → não avalia", () => {
+    const hits = countContramaoHits("eu", finished, [
+      pred("eu", 2, 0),
+      pred("a", 0, 1),
+    ]);
+    expect(hits).toBe(0);
+  });
+
+  it("quem errou não ganha nada, mesmo com a maioria errando", () => {
+    const hits = countContramaoHits("eu", finished, [
+      pred("eu", 0, 1),
+      pred("a", 0, 2),
+      pred("b", 1, 0),
+    ]);
+    expect(hits).toBe(0);
   });
 });

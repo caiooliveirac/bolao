@@ -1,0 +1,13 @@
+# Lembrete diário de palpites faltando (jogos das próximas 24h).
+# Instalação:
+#   sudo cp deploy/systemd/bolao-remind.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now bolao-remind.timer
+[Unit]
+Description=Bolão — lembrete de palpites faltando
+After=network.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/home/ubuntu/bolao/.env.production
+ExecStart=/usr/bin/curl -fsS -X POST -H "Authorization: Bearer ${CRON_SECRET}" http://127.0.0.1:3011/api/cron/remind-predictions

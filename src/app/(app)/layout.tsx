@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { logoutAction } from "@/lib/actions/auth";
-import { getUserStats } from "@/lib/user-stats";
+import { getUserGameContext } from "@/lib/user-stats";
 
 export default async function AppLayout({
   children,
@@ -12,7 +12,7 @@ export default async function AppLayout({
   if (!session?.user) redirect("/entrar");
 
   const { name, role } = session.user;
-  const stats = await getUserStats(session.user.id);
+  const { stats, myTier } = await getUserGameContext(session.user.id);
 
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-4 pb-16">
@@ -25,8 +25,17 @@ export default async function AppLayout({
             Bolão<span className="text-gold">.</span>
           </Link>
           <p className="text-[11.5px] text-dim">
-            {name} · <span className="text-gold">{stats.level.name}</span> ·{" "}
-            <span className="font-num tabular">{stats.total} pts</span>
+            {name}
+            {myTier && (
+              <>
+                {" "}
+                ·{" "}
+                <span style={{ color: myTier.color }}>
+                  {myTier.icon} {myTier.name}
+                </span>
+              </>
+            )}{" "}
+            · <span className="font-num tabular">{stats.total} pts</span>
             {stats.currentStreak >= 3 && (
               <span className="text-danger">
                 {" "}

@@ -1,39 +1,23 @@
 import {
+  exactScoreProbability,
+  lambdasFromThreeWay,
+} from "@/lib/probability";
+import {
+  outcomeOf,
   scorePrediction,
   type ScoreBreakdown,
   type ScoreInput,
   type ThreeWayProbability,
 } from "@/lib/scoring";
 
-/** Níveis em faixas de 25 pts (SPEC §6): Estreante → Lenda. */
-export const LEVELS = [
-  "Estreante",
-  "Reserva",
-  "Titular",
-  "Capitão",
-  "Craque",
-  "Lenda",
-] as const;
+/**
+ * Estatísticas e badges — derivadas on-the-fly (DECISIONS.md #21).
+ * O status competitivo do usuário é o ELO por percentil (tiers.ts),
+ * que substituiu os níveis fixos por pontos (DECISIONS.md #24).
+ */
 
-export interface LevelInfo {
-  index: number;
-  name: (typeof LEVELS)[number];
-  floor: number;
-  next: number;
-  /** progresso 0–100 dentro da faixa atual (Lenda fica em 100). */
-  percent: number;
-}
-
-export function levelInfo(points: number): LevelInfo {
-  const index = Math.min(LEVELS.length - 1, Math.floor(points / 25));
-  const floor = index * 25;
-  const next = (index + 1) * 25;
-  const percent =
-    index === LEVELS.length - 1
-      ? 100
-      : Math.round(((points - floor) / 25) * 100);
-  return { index, name: LEVELS[index], floor, next, percent };
-}
+/** Placar exato abaixo desta chance (Poisson) conta para o Oráculo. */
+export const ORACULO_MAX_PROBABILITY = 0.05;
 
 export interface FinishedMatchInput {
   id: string;
@@ -59,8 +43,9 @@ export interface UserStats {
   bestStreak: number;
   /** Acertos de zebra fortes: bônus de raridade ≥ 3. */
   bigZebraHits: number;
+  /** Exatos improváveis: chance Poisson do placar < ORACULO_MAX_PROBABILITY. */
+  improbableExacts: number;
   history: HistoryRow[];
-  level: LevelInfo;
 }
 
 /**
@@ -79,6 +64,7 @@ export function computeUserStats(
   let currentStreak = 0;
   let bestStreak = 0;
   let bigZebraHits = 0;
+  let improbableExacts = 0;
   const history: HistoryRow[] = [];
 
   for (const match of finishedInKickoffOrder) {
@@ -97,6 +83,16 @@ export function computeUserStats(
     if (breakdown.exact) exacts += 1;
     if (breakdown.winnerOk) winners += 1;
     if (breakdown.rarityBonus >= 3) bigZebraHits += 1;
+    if (breakdown.exact && match.probabilities) {
+      const lambdas = lambdasFromThreeWay(match.probabilities);
+      const chance = exactScoreProbability(
+        lambdas.home,
+        lambdas.away,
+        match.homeScore,
+        match.awayScore,
+      );
+      if (chance < ORACULO_MAX_PROBABILITY) improbableExacts += 1;
+    }
     if (breakdown.total > 0) {
       currentStreak += 1;
       bestStreak = Math.max(bestStreak, currentStreak);
@@ -114,16 +110,58 @@ export function computeUserStats(
     currentStreak,
     bestStreak,
     bigZebraHits,
+    improbableExacts,
     history,
-    level: levelInfo(total),
   };
 }
 
+export interface MatchPrediction extends ScoreInput {
+  userId: string;
+  matchId: string;
+}
+
+/**
+ * Acertos "na contramão": o usuário acertou o 1X2 de um jogo com 3+
+ * palpites em que a MAIORIA (estrita) errou o resultado.
+ */
+export function countContramaoHits(
+  userId: string,
+  finished: FinishedMatchInput[],
+  allPredictions: MatchPrediction[],
+): number {
+  const byMatch = Map.groupBy(allPredictions, (p) => p.matchId);
+  let hits = 0;
+  for (const match of finished) {
+    const preds = byMatch.get(match.id) ?? [];
+    if (preds.length < 3) continue;
+    const outcome = outcomeOf({
+      homeGoals: match.homeScore,
+      awayGoals: match.awayScore,
+    });
+    const mine = preds.find((p) => p.userId === userId);
+    if (!mine || outcomeOf(mine) !== outcome) continue;
+    const wrong = preds.filter((p) => outcomeOf(p) !== outcome).length;
+    if (wrong > preds.length / 2) hits += 1;
+  }
+  return hits;
+}
+
+/** Conquistas que dependem do grupo, não só do próprio histórico. */
+export interface SocialBadgeInput {
+  contramaoHits: number;
+  roundChampion: boolean;
+}
+
+const NO_SOCIAL: SocialBadgeInput = { contramaoHits: 0, roundChampion: false };
+
 /**
  * Regras de desbloqueio das badges (ids = slugs do seed).
- * Caçador de Zebras é a nova do SPEC §6: 2+ bônus de zebra ≥ 3.
+ * Oráculo/Na Contramão/Campeão da Rodada: DECISIONS.md #25.
  */
-export function earnedBadgeIds(stats: UserStats): string[] {
+export function earnedBadgeIds(
+  stats: UserStats,
+  social: SocialBadgeInput = NO_SOCIAL,
+): string[] {
   const earned: string[] = [];
   if (stats.exacts >= 1) earned.push("mao-de-ouro");
   if (stats.bestStreak >= 3) earned.push("em-chamas");
@@ -132,5 +170,8 @@ export function earnedBadgeIds(stats: UserStats): string[] {
   }
   if (stats.exacts >= 5) earned.push("artilheiro");
   if (stats.bigZebraHits >= 2) earned.push("cacador-de-zebras");
+  if (stats.improbableExacts >= 1) earned.push("oraculo");
+  if (social.contramaoHits >= 1) earned.push("na-contramao");
+  if (social.roundChampion) earned.push("campeao-da-rodada");
   return earned;
 }

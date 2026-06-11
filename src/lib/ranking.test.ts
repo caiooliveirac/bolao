@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   computeStandings,
+  roundChampions,
+  standingsDelta,
   type RankingMatch,
   type RankingPrediction,
   type RankingUser,
@@ -104,5 +106,67 @@ describe("computeStandings", () => {
     ]);
     expect(rows[0].played).toBe(0);
     expect(rows[0].total).toBe(0);
+  });
+});
+
+describe("roundChampions", () => {
+  it("só premia rodadas completas (encerrados == total da rodada)", () => {
+    // rodada 1 completa (1 de 1); rodada 2 incompleta (2 de 3)
+    const champions = roundChampions(
+      users,
+      matches,
+      predictions,
+      new Map([
+        [1, 1],
+        [2, 3],
+      ]),
+    );
+    expect(champions.has("ana")).toBe(true); // campeã da rodada 1
+    expect(champions.size).toBe(1); // rodada 2 ainda não conta
+  });
+
+  it("empate no topo compartilha o título; quem não jogou não leva", () => {
+    const champions = roundChampions(
+      users,
+      [{ id: "m1", round: 1, homeScore: 1, awayScore: 0 }],
+      [
+        { userId: "ana", matchId: "m1", homeGoals: 1, awayGoals: 0 },
+        { userId: "bia", matchId: "m1", homeGoals: 1, awayGoals: 0 },
+      ],
+      new Map([[1, 1]]),
+    );
+    expect(champions.has("ana")).toBe(true);
+    expect(champions.has("bia")).toBe(true);
+    expect(champions.has("caio")).toBe(false); // played 0
+  });
+});
+
+describe("standingsDelta", () => {
+  it("Δ positivo subiu, negativo caiu", () => {
+    const before = computeStandings(users, [matches[0]], predictions);
+    const after = computeStandings(users, matches, predictions);
+    const deltas = standingsDelta(after, before);
+    // Ana era 1ª e segue 1ª; Bia era 2ª e segue 2ª — Δ 0.
+    expect(deltas.get("ana")).toBe(0);
+    expect(deltas.get("bia")).toBe(0);
+
+    // Invertendo: antes Bia na frente → Ana subiu 1, Bia caiu 1.
+    const swapped = before.map((r) =>
+      r.userId === "ana"
+        ? { ...r, position: 2 }
+        : r.userId === "bia"
+          ? { ...r, position: 1 }
+          : r,
+    );
+    const moved = standingsDelta(after, swapped);
+    expect(moved.get("ana")).toBe(1);
+    expect(moved.get("bia")).toBe(-1);
+  });
+
+  it("sem base de comparação (ninguém pontuou antes) → null", () => {
+    const empty = computeStandings(users, [], predictions);
+    const after = computeStandings(users, matches, predictions);
+    const deltas = standingsDelta(after, empty);
+    expect(deltas.get("ana")).toBeNull();
   });
 });

@@ -104,3 +104,48 @@ export function computeStandings(
 
   return sorted;
 }
+
+/**
+ * Campeões de rodadas COMPLETAS (todos os jogos da rodada encerrados):
+ * quem fecha uma rodada em 1º (empate compartilha o título) ganha o
+ * "Campeão da Rodada". matchCountByRound vem da tabela inteira — a
+ * rodada só conta quando os encerrados igualam o total dela.
+ */
+export function roundChampions(
+  users: RankingUser[],
+  finishedMatches: RankingMatch[],
+  predictions: RankingPrediction[],
+  matchCountByRound: Map<number, number>,
+): Set<string> {
+  const champions = new Set<string>();
+  const finishedByRound = Map.groupBy(finishedMatches, (m) => m.round);
+
+  for (const [round, total] of matchCountByRound) {
+    if (total === 0) continue;
+    if ((finishedByRound.get(round)?.length ?? 0) < total) continue;
+    const standings = computeStandings(users, finishedMatches, predictions, round);
+    for (const row of standings) {
+      if (row.position === 1 && row.played > 0) champions.add(row.userId);
+    }
+  }
+  return champions;
+}
+
+/**
+ * Movimentação de posição vs. a classificação anterior (Δ > 0 subiu,
+ * Δ < 0 caiu). Sem base de comparação — ninguém tinha pontuado — todo
+ * mundo recebe null e a UI não mostra seta.
+ */
+export function standingsDelta(
+  current: StandingRow[],
+  previous: StandingRow[],
+): Map<string, number | null> {
+  const hadGames = previous.some((r) => r.played > 0);
+  const previousPosition = new Map(previous.map((r) => [r.userId, r.position]));
+  return new Map(
+    current.map((row) => {
+      const before = hadGames ? previousPosition.get(row.userId) : undefined;
+      return [row.userId, before === undefined ? null : before - row.position];
+    }),
+  );
+}

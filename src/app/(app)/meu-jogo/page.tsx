@@ -6,7 +6,8 @@ import { BadgeCelebration } from "@/components/meu-jogo/badge-celebration";
 import { db } from "@/lib/db";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { breakdownParts } from "@/lib/scoring";
-import { getUserStats, syncUserBadges } from "@/lib/user-stats";
+import { TIERS } from "@/lib/tiers";
+import { getUserGameContext, syncUserBadges } from "@/lib/user-stats";
 import { flag } from "@/lib/wc2026";
 
 export const metadata: Metadata = { title: "Meu jogo — Bolão da Copa 2026" };
@@ -16,9 +17,16 @@ export default async function MeuJogoPage() {
   const userId = session!.user.id;
 
   await lockDueSnapshots();
-  const stats = await getUserStats(userId);
+  const ctx = await getUserGameContext(userId);
+  const { stats, myTier, myRow, rankedCount } = ctx;
+
+  // Quem está logo acima na classificação — meta concreta de pontos.
+  const above = myRow
+    ? [...ctx.standings].reverse().find((r) => r.position < myRow.position)
+    : null;
+
   const [unnotified, catalog, myBadges, matches] = await Promise.all([
-    syncUserBadges(userId, stats),
+    syncUserBadges(userId, stats, ctx.social),
     db.badge.findMany(),
     db.userBadge.findMany({ where: { userId } }),
     db.match.findMany({
@@ -53,22 +61,38 @@ export default async function MeuJogoPage() {
 
       <section className="bz-in rounded-2xl border border-line bg-gradient-to-br from-pitch-2 to-night p-5">
         <div className="flex items-baseline justify-between">
-          <h1 className="font-display text-2xl font-black tracking-wide text-gold uppercase italic">
-            {stats.level.name}
+          <h1
+            className="font-display text-2xl font-black tracking-wide uppercase italic"
+            style={{ color: myTier?.color ?? "var(--color-dim, #8a948e)" }}
+          >
+            {myTier ? `${myTier.icon} ${myTier.name}` : "Em posicionamento"}
           </h1>
           <p className="font-num tabular text-[13px] text-dim">
-            {stats.total} / {stats.level.next} pts
+            {myTier && myRow
+              ? `${myRow.position}º de ${rankedCount} · ${stats.total} pts`
+              : `${stats.total} pts`}
           </p>
         </div>
-        <div className="mt-2.5 h-2 rounded-full border border-line bg-night">
-          <div
-            className="bz-grow h-full rounded-full bg-gradient-to-r from-gold-deep to-gold"
-            style={{ width: `${stats.level.percent}%` }}
-          />
-        </div>
+        {myTier && above && myRow && (
+          <p className="mt-2 text-[12px] text-light">
+            ⬆️ {Math.max(1, above.total - myRow.total)} pts para alcançar{" "}
+            {above.name}
+          </p>
+        )}
+        {myTier && !above && (
+          <p className="mt-2 text-[12px] text-gold">
+            🏆 Você lidera o bolão — defenda o trono!
+          </p>
+        )}
+        {!myTier && (
+          <p className="mt-2 text-[12px] text-dim">
+            Seu elo entra no ladder quando o primeiro jogo que você palpitou
+            terminar.
+          </p>
+        )}
         <p className="mt-1.5 text-[11px] text-dim">
-          Níveis a cada 25 pts: Estreante · Reserva · Titular · Capitão ·
-          Craque · Lenda
+          Elos por fatia do ranking —{" "}
+          {TIERS.map((t) => `${t.icon} ${t.name}`).join(" · ")}
         </p>
       </section>
 

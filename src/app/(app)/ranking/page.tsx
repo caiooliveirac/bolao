@@ -4,8 +4,8 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
-import { levelInfo } from "@/lib/gamification";
-import { computeStandings } from "@/lib/ranking";
+import { computeStandings, standingsDelta } from "@/lib/ranking";
+import { assignTiers } from "@/lib/tiers";
 
 export const metadata: Metadata = { title: "Ranking — Bolão da Copa 2026" };
 
@@ -41,18 +41,50 @@ export default async function RankingPage({
 
   const badgesByUser = Map.groupBy(userBadges, (ub) => ub.userId);
 
-  const standings = computeStandings(
-    users,
-    finished.map((m) => ({
-      id: m.id,
-      round: m.round,
-      homeScore: m.homeScore!,
-      awayScore: m.awayScore!,
-      probabilities: m.difficulty,
-    })),
-    predictions,
-    round,
+  const rankingMatches = finished.map((m) => ({
+    id: m.id,
+    round: m.round,
+    homeScore: m.homeScore!,
+    awayScore: m.awayScore!,
+    probabilities: m.difficulty,
+  }));
+
+  const standings = computeStandings(users, rankingMatches, predictions, round);
+
+  // Elo é sempre do ranking GERAL, mesmo olhando uma rodada isolada.
+  const overall =
+    round === undefined
+      ? standings
+      : computeStandings(users, rankingMatches, predictions);
+  const tierByUser = assignTiers(overall);
+
+  // Movimentação (geral): compara com a classificação antes da rodada
+  // mais recente que já tem jogo encerrado.
+  const latestRound = Math.max(
+    0,
+    ...rankingMatches.map((m) => m.round ?? 0),
   );
+  const deltas =
+    round === undefined && latestRound > 1
+      ? standingsDelta(
+          standings,
+          computeStandings(
+            users,
+            rankingMatches.filter((m) => (m.round ?? 0) < latestRound),
+            predictions,
+          ),
+        )
+      : null;
+
+  const movement = (userId: string) => {
+    const d = deltas?.get(userId);
+    if (d == null || d === 0) return null;
+    return d > 0 ? (
+      <span className="text-[11px] font-semibold text-success">▲{d}</span>
+    ) : (
+      <span className="text-[11px] font-semibold text-danger">▼{-d}</span>
+    );
+  };
 
   const podium = standings.filter((r) => r.played > 0).slice(0, 3);
   const rest = standings.filter((r) => !podium.includes(r));
@@ -100,7 +132,8 @@ export default async function RankingPage({
                     row.userId === session?.user.id ? "text-gold" : "text-light"
                   }`}
                 >
-                  {row.name}
+                  {tierByUser.get(row.userId)?.icon} {row.name}{" "}
+                  {movement(row.userId)}
                 </p>
                 <div
                   className={`flex ${heights[idx]} flex-col items-center justify-center gap-0.5 rounded-t-xl border border-b-0 bg-gradient-to-b from-pitch-2 to-pitch ${MEDAL_STYLES[idx]}`}
@@ -133,12 +166,19 @@ export default async function RankingPage({
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-light">
-                {row.name}
+                {row.name} {movement(row.userId)}
               </p>
               <p className="text-[11.5px] text-dim">
-                <span className="text-gold/80">
-                  {levelInfo(row.total).name}
-                </span>{" "}
+                {(() => {
+                  const tier = tierByUser.get(row.userId);
+                  return tier ? (
+                    <span style={{ color: tier.color }}>
+                      {tier.icon} {tier.name}
+                    </span>
+                  ) : (
+                    <span>— sem elo</span>
+                  );
+                })()}{" "}
                 · {row.exacts} exatos · {row.winners} vencedores{" "}
                 {(badgesByUser.get(row.userId) ?? [])
                   .map((ub) => ub.badge.icon)

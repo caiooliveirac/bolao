@@ -56,6 +56,27 @@ const BADGES: Array<{
     icon: "🦓",
     rarity: "EPICA",
   },
+  {
+    id: "na-contramao",
+    name: "Na Contramão",
+    description: "Acertou o resultado quando a maioria errou",
+    icon: "🧭",
+    rarity: "RARA",
+  },
+  {
+    id: "campeao-da-rodada",
+    name: "Campeão da Rodada",
+    description: "Fechou uma rodada inteira em 1º lugar",
+    icon: "🏅",
+    rarity: "EPICA",
+  },
+  {
+    id: "oraculo",
+    name: "Oráculo",
+    description: "Cravou um placar que tinha menos de 5% de chance",
+    icon: "🔮",
+    rarity: "LENDARIA",
+  },
 ];
 
 async function main() {
