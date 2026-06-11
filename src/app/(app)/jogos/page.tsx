@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { auth } from "@/auth";
 import { MatchList } from "@/components/jogos/match-list";
 import type { MatchView, OtherPredictionView } from "@/components/jogos/types";
+import { LiveRefresh } from "@/components/ranking/live-refresh";
 import { BonusTutorial } from "@/components/tutorial/bonus-tutorial";
 import { db } from "@/lib/db";
 import { difficultyLabel } from "@/lib/difficulty/presets";
@@ -52,7 +53,10 @@ export default async function JogosPage() {
   const [matches, myPredictions] = await Promise.all([
     db.match.findMany({
       orderBy: { kickoffAt: "asc" },
-      include: { difficulty: true },
+      include: {
+        difficulty: true,
+        events: { orderBy: [{ clockSeconds: "asc" }, { createdAt: "asc" }] },
+      },
     }),
     db.prediction.findMany({ where: { userId } }),
   ]);
@@ -135,6 +139,14 @@ export default async function JogosPage() {
       status: m.status,
       homeScore: m.homeScore,
       awayScore: m.awayScore,
+      liveClock: m.status === "LIVE" ? m.liveClock : null,
+      events: m.events.map((e) => ({
+        id: e.id,
+        type: e.type,
+        side: e.side,
+        minute: e.minute,
+        player: e.player,
+      })),
       locked,
       myPrediction: myPred
         ? {
@@ -158,6 +170,8 @@ export default async function JogosPage() {
 
   return (
     <main>
+      {/* Com jogo rolando, o placar/timeline se renova sozinho (60s). */}
+      {views.some((v) => v.status === "LIVE") && <LiveRefresh seconds={60} />}
       <div className="mb-4 flex items-center justify-between gap-3">
         <h1 className="font-display text-lg font-bold tracking-wide text-light uppercase">
           Jogos

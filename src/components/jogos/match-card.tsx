@@ -10,7 +10,7 @@ import { exactScoreProbability } from "@/lib/probability";
 import { REACTION_EMOJIS } from "@/lib/reactions";
 import { getRarityBonus, outcomeOf } from "@/lib/scoring";
 
-import type { MatchView, OtherPredictionView } from "./types";
+import type { MatchEventView, MatchView, OtherPredictionView } from "./types";
 
 const pct = (v: number) => (v < 0.01 ? "<1%" : `${Math.round(v * 100)}%`);
 
@@ -45,6 +45,43 @@ function predictionHint(
     phrase,
     exact: exactScoreProbability(lambdas.home, lambdas.away, homeGoals, awayGoals),
   };
+}
+
+const EVENT_BADGES: Record<MatchEventView["type"], { icon: string; suffix: string }> = {
+  GOAL: { icon: "⚽", suffix: "" },
+  OWN_GOAL: { icon: "⚽", suffix: " (contra)" },
+  PENALTY_GOAL: { icon: "⚽", suffix: " (pênalti)" },
+  YELLOW_CARD: { icon: "🟨", suffix: "" },
+  RED_CARD: { icon: "🟥", suffix: "" },
+};
+
+/** Timeline dos lances (gols/cartões) vindos do feed ao vivo. */
+function EventTimeline({ match }: { match: MatchView }) {
+  return (
+    <ul className="mt-3 space-y-1 rounded-xl border border-line bg-night/60 px-3 py-2.5">
+      {match.events.map((e) => {
+        const badge = EVENT_BADGES[e.type];
+        return (
+          <li
+            key={e.id}
+            className="flex items-baseline gap-2 text-[12px] text-light"
+          >
+            <span className="font-num tabular w-12 shrink-0 text-right text-dim">
+              {e.minute}
+            </span>
+            <span>{badge.icon}</span>
+            <span>
+              {e.player ?? "—"}
+              {badge.suffix}
+              <span className="ml-1.5 text-dim">
+                · {e.side === "HOME" ? match.homeTeam : match.awayTeam}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 /**
@@ -151,6 +188,12 @@ export function MatchCard({ match }: { match: MatchView }) {
           <span className="rounded-full bg-gold px-2.5 py-1 text-night">
             Encerrado {match.homeScore}–{match.awayScore}
           </span>
+        ) : match.status === "LIVE" && match.homeScore !== null ? (
+          <span className="rounded-full border border-danger/60 bg-danger/10 px-2.5 py-1 text-danger">
+            <span className="bz-blink mr-1 inline-block">●</span>
+            Ao vivo {match.homeScore}–{match.awayScore}
+            {match.liveClock && ` · ${match.liveClock}`}
+          </span>
         ) : match.locked ? (
           <span className="rounded-full border border-danger/60 px-2.5 py-1 text-danger">
             🔒 Palpites travados
@@ -205,6 +248,8 @@ export function MatchCard({ match }: { match: MatchView }) {
           </div>
         </div>
       </div>
+
+      {match.events.length > 0 && <EventTimeline match={match} />}
 
       {hint && (
         <p className="mt-2 text-center text-[11px] text-dim">

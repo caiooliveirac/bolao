@@ -253,6 +253,10 @@ assim, você sobe para 3º".
 LIVE no banco? Se o admin não atualiza placar ao vivo hoje, esta fase precisa
 primeiro de um caminho de entrada (form admin simples ou cron de API externa).
 Se não houver fonte viável, implementar o form admin mínimo nesta fase.
+*(Resolvido: form admin mínimo entrou nesta fase; depois o cron de API
+externa virou realidade — placar parcial + timeline de eventos via ESPN,
+decisões #38/#39, rota `/api/cron/sync-live-scores` atrás de
+`LIVE_SCORES_ENABLED`. O form manual segue como fallback.)*
 
 **Regras:**
 - Aba/banner "Ao vivo" no ranking quando há jogo LIVE: ranking recalculado

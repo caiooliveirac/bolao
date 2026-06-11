@@ -1,0 +1,15 @@
+# Placar e eventos ao vivo via ESPN durante jogos. A rota sai cedo (uma
+# query, sem rede) quando não há jogo em andamento. Exige
+# LIVE_SCORES_ENABLED=1 no .env.production.
+# Instalação:
+#   sudo cp deploy/systemd/bolao-live-scores.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now bolao-live-scores.timer
+[Unit]
+Description=Bolão — sync de placar ao vivo (ESPN)
+After=network.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/home/ubuntu/bolao/.env.production
+ExecStart=/usr/bin/curl -fsS -X POST -H "Authorization: Bearer ${CRON_SECRET}" http://127.0.0.1:3011/api/cron/sync-live-scores

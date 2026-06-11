@@ -1,0 +1,10 @@
+[Unit]
+Description=Bolão — placar ao vivo a cada minuto (no-op sem jogo rolando)
+
+[Timer]
+OnCalendar=minutely
+Persistent=false
+AccuracySec=10
+
+[Install]
+WantedBy=timers.target

@@ -328,3 +328,31 @@ parcial como final e roda o MESMO `computeStandings` — zero lógica nova de
 pontos, só projeção + setas de movimento. Atualização por polling de 60s
 (`router.refresh()` num client component mínimo); websocket seria
 overkill para um bolão de firma.
+
+## Placar ao vivo automático (2026-06-11)
+
+### 38. Fonte ao vivo é o scoreboard não-oficial da ESPN, atrás de flag
+
+Entre as APIs avaliadas (football-data.org sem eventos no grátis e placar
+com delay; API-Football US$19/mês; Sportmonks €69/mês), o scoreboard
+público da ESPN (`site.api.espn.com/.../soccer/fifa.world/scoreboard`) é
+o único grátis com parcial, relógio E lances (gol com autor, cartões) em
+latência de segundos — verificado ao vivo na abertura e com os 48 times
+conferidos no endpoint `/teams`. Por ser não-oficial, tudo é cercado:
+parser Zod defensivo (lance malformado é ignorado), `LIVE_SCORES_ENABLED`
+desliga na hora, e o form manual do admin (#37) segue como fallback
+integral. O cron (`bolao-live-scores.timer`, minutely) sai cedo sem jogo
+em andamento — um request/min só durante partidas. O casamento
+ESPN↔Match usa par de abreviações FIFA + data (±12h), grava `espnId` e
+tolera mando invertido; jogo FINISHED nunca é tocado — encerramento (da
+fonte ou do admin) e correções manuais prevalecem sobre o feed.
+
+### 39. Eventos de jogo são espelho da fonte, nunca insumo de pontos
+
+`MatchEvent` (gol, gol contra, pênalti convertido, cartões) existe SÓ
+para a timeline da UI — pontuação continua derivando exclusivamente de
+`homeScore`/`awayScore` (#13). Cada sync SUBSTITUI os eventos do jogo em
+transação (delete + createMany): gol anulado pelo VAR desaparece sozinho
+no poll seguinte, sem reconciliação por id de lance (a ESPN não dá id
+estável por lance). Disputa de pênaltis fica fora da timeline; eventos do
+mata-mata serão revistos na fase própria.

@@ -257,7 +257,7 @@ export default async function RankingPage({
         return {
           matches: liveMatches.map((m) => ({
             id: m.id,
-            label: `${flag(m.homeTeam)} ${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam} ${flag(m.awayTeam)}`,
+            label: `${flag(m.homeTeam)} ${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam} ${flag(m.awayTeam)}${m.liveClock ? ` · ${m.liveClock}` : ""}`,
           })),
           moves: projected.map((p) => ({
             userId: p.userId,

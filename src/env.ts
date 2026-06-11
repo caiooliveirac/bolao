@@ -30,6 +30,13 @@ export const env = createEnv({
       .default("0")
       .transform((v) => v === "1" || v === "true"),
 
+    // Placar ao vivo via ESPN (/api/cron/sync-live-scores) — desligado
+    // por padrão; o form manual do admin segue como fallback.
+    LIVE_SCORES_ENABLED: z
+      .string()
+      .default("0")
+      .transform((v) => v === "1" || v === "true"),
+
     // SMTP do "esqueci minha senha". Sem SMTP_HOST → loga no console.
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().int().default(587),
@@ -46,6 +53,7 @@ export const env = createEnv({
     CRON_SECRET: process.env.CRON_SECRET,
     EXTERNAL_PREDICTION_URL: process.env.EXTERNAL_PREDICTION_URL,
     DIFFICULTY_ELO_ENABLED: process.env.DIFFICULTY_ELO_ENABLED,
+    LIVE_SCORES_ENABLED: process.env.LIVE_SCORES_ENABLED,
     SMTP_HOST: process.env.SMTP_HOST,
     SMTP_PORT: process.env.SMTP_PORT,
     SMTP_USER: process.env.SMTP_USER,

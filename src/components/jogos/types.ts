@@ -14,6 +14,15 @@ export interface OtherPredictionView {
   myReaction: string | null;
 }
 
+/** Lance da timeline ao vivo (gol/cartão) — vem do sync ESPN. */
+export interface MatchEventView {
+  id: string;
+  type: "GOAL" | "OWN_GOAL" | "PENALTY_GOAL" | "YELLOW_CARD" | "RED_CARD";
+  side: "HOME" | "AWAY";
+  minute: string;
+  player: string | null;
+}
+
 export interface MatchView {
   id: string;
   group: string | null;
@@ -27,6 +36,10 @@ export interface MatchView {
   status: "SCHEDULED" | "LIVE" | "FINISHED";
   homeScore: number | null;
   awayScore: number | null;
+  /** Relógio do jogo em andamento ("45'+3'"); null fora de LIVE. */
+  liveClock: string | null;
+  /** Timeline do feed ao vivo, em ordem cronológica (vazia sem feed). */
+  events: MatchEventView[];
   /** Calculado no servidor — o client nunca decide o lock. */
   locked: boolean;
   myPrediction: {
