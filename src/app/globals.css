@@ -176,6 +176,20 @@ input:focus-visible {
   }
 }
 
+@keyframes bz-floatk {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.bz-float {
+  display: inline-block;
+  animation: bz-floatk 2.4s ease-in-out infinite;
+}
 .bz-zap {
   animation: bz-zapk 1.8s ease-in-out infinite;
 }

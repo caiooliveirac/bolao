@@ -266,3 +266,27 @@ Exibido como linha destacada no ranking (borda tracejada, fora do pódio),
 mas NUNCA entra em elos, dobra, bônus de rodada, duelos ou prêmios — incluir
 um fantasma nos percentis mudaria o elo de gente de carne e osso. Sem
 palpites suficientes em nenhum jogo, a linha simplesmente não aparece.
+
+## Fases 2 e 3 — Prêmios da rodada e Duelos (2026-06-11)
+
+### 32. Prêmios medem palpites; lanterna exige cartela completa
+
+`computeRoundAwards` (src/lib/awards.ts) é derivado e só roda com a rodada
+100% encerrada. Os valores dos prêmios usam pontos de PALPITE (dobra
+inclusa, bônus de rodada fora) — por isso o Craque pode mostrar 283 com o
+pódio da rodada em 286: o pódio inclui missão/early bird, o prêmio mede o
+desempenho nos jogos. Lanterna e Otimista só disputam entre quem palpitou
+TODOS os jogos (ausência não é mérito nem demérito); Maria-vai-com-as-outras
+exige 3+ cartelas completas (com 2, todo mundo é a mediana). Prêmios sem
+vencedor qualificado simplesmente não aparecem.
+
+### 33. Duelo persiste só o pareamento; resultado deriva da rodada
+
+`Duel` guarda apenas (round, groupId, userA, userB) com id determinístico
+`r{round}:{a}:{b}` — geração lazy idempotente (`ensureDuels`, padrão do
+lockDueSnapshots) quando o primeiro jogo da rodada trava, pareando vizinhos
+da classificação geral daquele momento (1º×2º, 3º×4º…; ímpar = bye). O
+placar do duelo usa o MESMO total da aba da rodada (bônus inclusos) e só
+declara vencedor com a rodada completa; empate fica empate (sem critério de
+desempate — duelo é zoeira, não mata-mata). Badge Duelista (ÉPICA): 3
+vitórias seguidas; empate ou derrota zera a sequência.

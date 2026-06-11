@@ -128,6 +128,23 @@ model Prediction {
   @@index([matchId])
 }
 
+/// Duelo da rodada: pareamento head-to-head dentro do grupo, congelado
+/// quando o primeiro jogo da rodada trava. SÓ o par é persistido (precisa
+/// ser estável) — o resultado é derivado dos pontos da rodada.
+model Duel {
+  /// Id determinístico `r{round}:{userAId}:{userBId}` — garante idempotência.
+  id        String   @id
+  round     Int
+  groupId   String
+  userAId   String
+  userBId   String
+  createdAt DateTime @default(now())
+
+  @@unique([round, userAId])
+  @@unique([round, userBId])
+  @@index([round, groupId])
+}
+
 /// Probabilidades 1X2 do jogo, congeladas no kickoff (lockedAt).
 /// Pontuação lê SEMPRE deste snapshot — nunca direto de um provider.
 model MatchDifficultySnapshot {

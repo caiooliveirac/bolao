@@ -5,6 +5,13 @@ import {
 } from "@/lib/bonuses";
 import { db } from "@/lib/db";
 import {
+  duelRecordOf,
+  ensureDuels,
+  resolveDuel,
+  type DuelRecord,
+  type ResolvedDuel,
+} from "@/lib/duels";
+import {
   computeUserStats,
   countContramaoHits,
   earnedBadgeIds,
@@ -25,6 +32,10 @@ export interface UserGameContext {
   myBonuses: RoundBonus[];
   /** Rodada "em disputa": a menor com jogo ainda não encerrado (null = acabou tudo). */
   currentRound: number | null;
+  /** Meu duelo mais recente (parcial se a rodada está em andamento). */
+  myDuel: (ResolvedDuel & { opponentName: string }) | null;
+  /** Cartel de duelos resolvidos (V-E-D + sequência). */
+  duelRecord: DuelRecord;
   /** Classificação geral (todos os usuários, todas as rodadas), já com bônus. */
   standings: StandingRow[];
   /** Elo por percentil de cada usuário (null = em posicionamento). */
@@ -43,13 +54,17 @@ export interface UserGameContext {
 export async function getUserGameContext(
   userId: string,
 ): Promise<UserGameContext> {
-  const [users, allMatches, predictions] = await Promise.all([
+  // Lazy: congela os duelos de rodadas que já começaram (idempotente).
+  await ensureDuels();
+
+  const [users, allMatches, predictions, duels] = await Promise.all([
     db.user.findMany({ select: { id: true, name: true } }),
     db.match.findMany({
       orderBy: { kickoffAt: "asc" },
       include: { difficulty: true },
     }),
     db.prediction.findMany(),
+    db.duel.findMany({ orderBy: { round: "asc" } }),
   ]);
 
   const finished = allMatches.filter(
@@ -124,9 +139,37 @@ export async function getUserGameContext(
     matchCountByRound,
   );
 
+  // Duelos resolvidos: pontos da rodada (mesmo número da aba do ranking,
+  // bônus incluídos); placar final só com a rodada completa.
+  const finishedByRound = Map.groupBy(finished, (m) => m.round);
+  const resolvedDuels: ResolvedDuel[] = duels.map((d) => {
+    const complete =
+      (finishedByRound.get(d.round)?.length ?? 0) ===
+      (matchCountByRound.get(d.round) ?? 0);
+    const roundStandings = computeStandings(
+      users,
+      rankingMatches,
+      predictions,
+      d.round,
+      bonusPointsByUser(bonuses, d.round),
+    );
+    return resolveDuel(
+      d,
+      new Map(roundStandings.map((r) => [r.userId, r.total])),
+      complete,
+    );
+  });
+  const myDuels = resolvedDuels.filter(
+    (d) => d.userAId === userId || d.userBId === userId,
+  );
+  const latestDuel = myDuels.at(-1) ?? null;
+  const nameOf = new Map(users.map((u) => [u.id, u.name]));
+  const duelRecord = duelRecordOf(userId, resolvedDuels);
+
   const social: SocialBadgeInput = {
     contramaoHits: countContramaoHits(userId, finishedInputs, predictions),
     roundChampion: champions.has(userId),
+    duelWinStreak: duelRecord.winStreak,
   };
 
   const pendingRounds = allMatches
@@ -138,6 +181,18 @@ export async function getUserGameContext(
     social,
     myBonuses: bonuses.get(userId) ?? [],
     currentRound: pendingRounds.length > 0 ? Math.min(...pendingRounds) : null,
+    myDuel: latestDuel
+      ? {
+          ...latestDuel,
+          opponentName:
+            nameOf.get(
+              latestDuel.userAId === userId
+                ? latestDuel.userBId
+                : latestDuel.userAId,
+            ) ?? "—",
+        }
+      : null,
+    duelRecord,
     standings,
     tiers,
     myRow: standings.find((r) => r.userId === userId) ?? null,

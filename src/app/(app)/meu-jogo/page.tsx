@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { auth } from "@/auth";
 import { BadgeCard } from "@/components/meu-jogo/badge-card";
 import { BadgeCelebration } from "@/components/meu-jogo/badge-celebration";
+import { DuelCard } from "@/components/meu-jogo/duel-card";
 import {
   EARLY_BIRD_POINTS,
   MISSION_POINTS,
@@ -105,6 +106,13 @@ export default async function MeuJogoPage() {
           {TIERS.map((t) => `${t.icon} ${t.name}`).join(" · ")}
         </p>
       </section>
+
+      <DuelCard
+        duel={ctx.myDuel}
+        record={ctx.duelRecord}
+        myUserId={userId}
+        myName={myRow?.name ?? "Você"}
+      />
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {statBoxes.map(([label, value, icon]) => (

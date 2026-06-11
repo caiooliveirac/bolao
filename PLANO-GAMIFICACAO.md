@@ -17,8 +17,8 @@ para caber em uma sessão de agente** — implemente UMA fase por sessão, em or
 ## Status
 
 - [x] Fase 1 — Dobra (Joker) — 2026-06-11
-- [ ] Fase 2 — Prêmios da rodada ("Oscars")
-- [ ] Fase 3 — Duelo da rodada
+- [x] Fase 2 — Prêmios da rodada ("Oscars") — 2026-06-11
+- [x] Fase 3 — Duelo da rodada — 2026-06-11
 - [ ] Fase 4 — Rival declarado + Reações
 - [ ] Fase 5 — Apostas de longo prazo
 - [x] Fase 6 — Escudo de streak + Missões da rodada — 2026-06-11

@@ -189,6 +189,8 @@ export function countContramaoHits(
 export interface SocialBadgeInput {
   contramaoHits: number;
   roundChampion: boolean;
+  /** Vitórias consecutivas em duelos de rodada (Fase 3). */
+  duelWinStreak?: number;
 }
 
 const NO_SOCIAL: SocialBadgeInput = { contramaoHits: 0, roundChampion: false };
@@ -212,5 +214,6 @@ export function earnedBadgeIds(
   if (stats.improbableExacts >= 1) earned.push("oraculo");
   if (social.contramaoHits >= 1) earned.push("na-contramao");
   if (social.roundChampion) earned.push("campeao-da-rodada");
+  if ((social.duelWinStreak ?? 0) >= 3) earned.push("duelista");
   return earned;
 }

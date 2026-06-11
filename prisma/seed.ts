@@ -71,6 +71,13 @@ const BADGES: Array<{
     rarity: "EPICA",
   },
   {
+    id: "duelista",
+    name: "Duelista",
+    description: "Venceu 3 duelos de rodada seguidos",
+    icon: "🤺",
+    rarity: "EPICA",
+  },
+  {
     id: "oraculo",
     name: "Oráculo",
     description: "Cravou um placar que tinha menos de 5% de chance",

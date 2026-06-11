@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { auth } from "@/auth";
+import { DuelList, type DuelListItem } from "@/components/ranking/duel-list";
+import { RoundAwards } from "@/components/ranking/round-awards";
+import { computeRoundAwards } from "@/lib/awards";
 import {
   bonusPointsByUser,
   computeRoundBonuses,
@@ -11,6 +14,7 @@ import {
 import { computeConsensus } from "@/lib/consensus";
 import { db } from "@/lib/db";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
+import { ensureDuels, resolveDuel } from "@/lib/duels";
 import { computeStandings, standingsDelta } from "@/lib/ranking";
 import { assignTiers } from "@/lib/tiers";
 
@@ -34,7 +38,9 @@ export default async function RankingPage({
     : undefined;
 
   // Pontuação lê do snapshot travado — garante o lazy lock antes.
+  // Duelos congelam quando o primeiro jogo da rodada trava (idempotente).
   await lockDueSnapshots();
+  await ensureDuels();
 
   const isAdmin = session?.user?.role === "ADMIN";
 
@@ -175,6 +181,48 @@ export default async function RankingPage({
     : 0;
   const myRow = standings.find((r) => r.userId === session?.user.id);
 
+  // Aba de rodada: prêmios (rodada completa) e duelos (placar parcial ou final).
+  const roundMatches =
+    round === undefined ? [] : allMatches.filter((m) => m.round === round);
+  const roundComplete =
+    roundMatches.length > 0 &&
+    roundMatches.every(
+      (m) => m.status === "FINISHED" && m.homeScore !== null && m.awayScore !== null,
+    );
+
+  const roundAwards = roundComplete
+    ? computeRoundAwards(
+        users,
+        roundMatches.map((m) => ({
+          id: m.id,
+          homeScore: m.homeScore!,
+          awayScore: m.awayScore!,
+          probabilities: m.difficulty,
+        })),
+        predictions.filter((p) => visibleIds.has(p.userId)),
+      )
+    : [];
+
+  const duelGroupWhere = isAdmin
+    ? {}
+    : currentUser?.groupId
+      ? { groupId: currentUser.groupId }
+      : null;
+  const duelRows =
+    round !== undefined && duelGroupWhere !== null
+      ? await db.duel.findMany({
+          where: { round, ...duelGroupWhere },
+          orderBy: { id: "asc" },
+        })
+      : [];
+  const nameOf = new Map(users.map((u) => [u.id, u.name]));
+  const totalsByUser = new Map(standings.map((s) => [s.userId, s.total]));
+  const duelItems: DuelListItem[] = duelRows.map((d) => ({
+    ...resolveDuel(d, totalsByUser, roundComplete),
+    nameA: nameOf.get(d.userAId) ?? "—",
+    nameB: nameOf.get(d.userBId) ?? "—",
+  }));
+
   const groupLabel = isAdmin
     ? null
     : currentUser?.group?.name ?? null;
@@ -251,6 +299,14 @@ export default async function RankingPage({
             );
           })}
         </div>
+      )}
+
+      {round !== undefined && roundAwards.length > 0 && (
+        <RoundAwards round={round} awards={roundAwards} />
+      )}
+
+      {round !== undefined && duelItems.length > 0 && (
+        <DuelList round={round} duels={duelItems} />
       )}
 
       {consensus && (
