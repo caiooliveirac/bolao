@@ -124,13 +124,36 @@ describe("parseScoreboard", () => {
     expect(live.state).toBe("in");
     expect(live.statusName).toBe("STATUS_SECOND_HALF");
     expect(live.displayClock).toBe("86'");
-    expect(live.home).toEqual({ abbreviation: "MEX", score: 2 });
-    expect(live.away).toEqual({ abbreviation: "RSA", score: 0 });
+    expect(live.home).toEqual({ abbreviation: "MEX", score: 2, winner: false });
+    expect(live.away).toEqual({ abbreviation: "RSA", score: 0, winner: false });
     expect(live.kickoff.toISOString()).toBe("2026-06-11T19:00:00.000Z");
 
     const scheduled = snapshots[1];
     expect(scheduled.state).toBe("pre");
     expect(scheduled.events).toEqual([]);
+  });
+
+  it("captura o flag de classificado (pênaltis do mata-mata)", () => {
+    const payload = {
+      events: [
+        {
+          id: "999",
+          date: "2026-06-28T19:00Z",
+          competitions: [
+            {
+              competitors: [
+                { homeAway: "home", score: "1", winner: false, team: { id: "1", abbreviation: "RSA" } },
+                { homeAway: "away", score: "1", winner: true, team: { id: "2", abbreviation: "CAN" } },
+              ],
+              status: { displayClock: "0'", type: { name: "STATUS_FINAL", state: "post" } },
+            },
+          ],
+        },
+      ],
+    };
+    const [s] = parseScoreboard(payload);
+    expect(s.home.winner).toBe(false);
+    expect(s.away.winner).toBe(true);
   });
 
   it("mapeia gols e cartões com lado, minuto e autor; pula shootout e lixo", () => {

@@ -114,6 +114,36 @@ export const BRACKET_BY_ID: Map<string, BracketNode> = new Map(
   BRACKET.map((n) => [n.id, n]),
 );
 
+/**
+ * Tabela (kickoff UTC + sede) das fases pós-16-avos — fixa pela FIFA, então
+ * é config: o auto-avanço (Fase 10b) cria as linhas `wc89..wc104` com estes
+ * dados assim que os times são conhecidos. Conferida no scoreboard da ESPN;
+ * sedes no mesmo padrão de cidade do `WC_SEED`. Horários já em UTC.
+ */
+export interface KnockoutSlotSchedule {
+  kickoffAt: string;
+  venue: string;
+}
+
+export const KNOCKOUT_SCHEDULE: Record<string, KnockoutSlotSchedule> = {
+  wc89: { kickoffAt: "2026-07-04T21:00Z", venue: "Philadelphia" },
+  wc90: { kickoffAt: "2026-07-04T17:00Z", venue: "Houston" },
+  wc91: { kickoffAt: "2026-07-05T20:00Z", venue: "Nova York/NJ" },
+  wc92: { kickoffAt: "2026-07-06T00:00Z", venue: "Cidade do México" },
+  wc93: { kickoffAt: "2026-07-06T19:00Z", venue: "Dallas" },
+  wc94: { kickoffAt: "2026-07-07T00:00Z", venue: "Seattle" },
+  wc95: { kickoffAt: "2026-07-07T16:00Z", venue: "Atlanta" },
+  wc96: { kickoffAt: "2026-07-07T20:00Z", venue: "Vancouver" },
+  wc97: { kickoffAt: "2026-07-09T20:00Z", venue: "Boston" },
+  wc98: { kickoffAt: "2026-07-10T19:00Z", venue: "Los Angeles" },
+  wc99: { kickoffAt: "2026-07-11T21:00Z", venue: "Miami" },
+  wc100: { kickoffAt: "2026-07-12T01:00Z", venue: "Kansas City" },
+  wc101: { kickoffAt: "2026-07-14T19:00Z", venue: "Dallas" },
+  wc102: { kickoffAt: "2026-07-15T19:00Z", venue: "Atlanta" },
+  wc103: { kickoffAt: "2026-07-18T21:00Z", venue: "Miami" },
+  wc104: { kickoffAt: "2026-07-19T19:00Z", venue: "Nova York/NJ" },
+};
+
 /** Ids do mata-mata que JÁ existem como `Match` semeado (16-avos). */
 export const SEEDED_KNOCKOUT_IDS = BRACKET.filter((n) => n.round === "R32").map(
   (n) => n.id,

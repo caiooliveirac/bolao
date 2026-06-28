@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { env } from "@/env";
+import { advanceBracket } from "@/lib/bracket-advance";
 import { db } from "@/lib/db";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 
@@ -9,7 +10,8 @@ export const dynamic = "force-dynamic";
 /**
  * Cron de segurança (SPEC §5, estratégia 2): chamado pelo systemd timer
  * a cada 10 min. Marca como LIVE os jogos iniciados (cinto e suspensório
- * no travamento de palpites) e congela os snapshots devidos.
+ * no travamento de palpites), congela os snapshots devidos e propaga o
+ * mata-mata (cria/preenche as fases seguintes do chaveamento — Fase 10b).
  */
 export async function POST(req: NextRequest) {
   if (!env.CRON_SECRET) {
@@ -29,10 +31,15 @@ export async function POST(req: NextRequest) {
 
   const snapshotsLocked = await lockDueSnapshots(now);
 
+  // Propaga o chaveamento: idempotente, só cria/preenche jogos SCHEDULED.
+  const advanced = await advanceBracket();
+
   return NextResponse.json({
     ok: true,
     wentLive: wentLive.count,
     snapshotsLocked,
+    bracketCreated: advanced.created,
+    bracketUpdated: advanced.updated,
     at: now.toISOString(),
   });
 }

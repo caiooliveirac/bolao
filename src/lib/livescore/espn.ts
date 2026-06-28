@@ -95,6 +95,8 @@ const detailSchema = z.object({
 const competitorSchema = z.object({
   homeAway: z.enum(["home", "away"]),
   score: z.string().optional(),
+  /** Classificado do confronto — decisivo no mata-mata empatado (pênaltis). */
+  winner: z.boolean().optional(),
   team: z.object({
     id: z.string(),
     abbreviation: z.string().optional(),
@@ -142,6 +144,8 @@ export interface LiveEvent {
 export interface LiveTeam {
   abbreviation: string | null;
   score: number | null;
+  /** Marcado pela fonte como classificado (vale no empate decidido nos pênaltis). */
+  winner: boolean;
 }
 
 /** Foto de um jogo no scoreboard, já validada e achatada. */
@@ -222,10 +226,12 @@ export function parseScoreboard(payload: unknown): LiveSnapshot[] {
       home: {
         abbreviation: home.team.abbreviation ?? null,
         score: parseScore(home.score),
+        winner: home.winner === true,
       },
       away: {
         abbreviation: away.team.abbreviation ?? null,
         score: parseScore(away.score),
+        winner: away.winner === true,
       },
       events: parseDetails(competition.details ?? [], home.team.id),
     });

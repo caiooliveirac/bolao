@@ -71,6 +71,18 @@ export async function syncLiveScores(
     if (homeScore == null || awayScore == null) continue;
 
     const isFinal = snapshot.state === "post";
+    // Mata-mata empatado: o classificado vem do flag da fonte (pênaltis),
+    // já reorientado pro nosso mando. Só importa no empate; senão, null.
+    const homeWon = flipped ? snapshot.away.winner : snapshot.home.winner;
+    const awayWon = flipped ? snapshot.home.winner : snapshot.away.winner;
+    const advancedSide =
+      isFinal && homeScore === awayScore
+        ? homeWon
+          ? ("HOME" as const)
+          : awayWon
+            ? ("AWAY" as const)
+            : null
+        : null;
     const events = snapshot.events.map((e) => ({
       matchId: match.id,
       type: e.type,
@@ -89,6 +101,7 @@ export async function syncLiveScores(
           data: {
             homeScore,
             awayScore,
+            advancedSide,
             status: isFinal ? "FINISHED" : "LIVE",
             espnId: snapshot.espnId,
             liveClock: isFinal ? null : snapshot.displayClock,

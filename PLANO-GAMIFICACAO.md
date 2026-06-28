@@ -316,13 +316,11 @@ conferida no `matchNumber` da FIFA (M73..M104) + `resolveBracket` puro
 cobrindo topologia, pênaltis (`advancedSide`) e disputa de 3º. Ver
 DECISIONS #44.
 
-**10b — Auto-avanço (schema leve):** quando uma fase real termina, preencher
-as linhas `Match` da fase seguinte (`wc89..wc104`) com os classificados —
-sem trabalho manual. Exige: coluna `Match.advancedSide` (classificado em
-empate/pênaltis, alimentada pela ESPN `competitor.winner` ou pelo admin) e
-um passo no sync ao vivo / cron que cria-ou-atualiza os jogos seguintes a
-partir de `BRACKET` + datas/sedes estáticas (a definir em `bracket.ts`).
-Mantém o palpite fluindo por todo o mata-mata. Migration aditiva (#prod).
+**10b — Auto-avanço — FEITO:** coluna aditiva `Match.advancedSide` (pênaltis,
+alimentada pela ESPN `competitor.winner`), `KNOCKOUT_SCHEDULE` + `advanceBracket`
+criando/preenchendo `wc89..wc104` no cron `lock-matches` (idempotente, só
+mexe em jogo `SCHEDULED`, #6). `src/lib/bracket-advance.ts` + testes. Ver
+DECISIONS #45.
 
 **10c — Tela do chaveamento (sem schema) — FEITO:** página `/chaveamento`
 (RSC) + `BracketBoard` (client) com a árvore derivada por `resolveBracket`
@@ -333,13 +331,12 @@ ouro / perdedores riscados, jogo LIVE pulsa, "caminho do seu campeão"
 o avanço; "Limpar simulação" reseta). Link "Chave" no nav. Falta polir:
 conectores visuais da árvore e "confrontos possíveis".
 
-**10d — "Fure a Chave" (schema + pontuação):** cada um prevê quem avança em
-cada confronto, do 16-avos ao campeão; pontua por classificado certo,
-escalando por fase. Tabela `BracketPick { userId, matchId, advancingTeam }`;
-pontos derivados (#21) dos resultados reais; trava por confronto no kickoff
-do jogo correspondente (mesma regra do `isMatchLocked`). Badge nova para o
-furador perfeito de uma fase. Curva de pontos default (ajustável pelo dono):
-16-avos +1, oitavas +2, quartas +4, semi +6, final/campeão +10.
+**10d — "Fure a Chave" — FEITO:** tabela `BracketPick`, pontos derivados
+(#21) somados ao ranking geral (`bracket-scoring.ts` + testes), trava por
+confronto no kickoff (`saveBracketPickAction`). Curva 16-avos +1 · oitavas
++2 · quartas +4 · semi +6 · final +10. UI no `BracketBoard`: cravar = pick
+persistido que projeta na árvore e pontua; reality em ouro, palpite 🔮.
+Pendente (follow-up): badge do "furador de fase". Ver DECISIONS #45.
 
 **Arquivos:** `src/lib/bracket.ts` (feito) + `bracket-scoring.ts` + testes,
 `prisma/schema.prisma` (`Match.advancedSide`, `BracketPick`), sync/cron do

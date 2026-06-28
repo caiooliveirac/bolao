@@ -431,3 +431,26 @@ revela o classificado num empate decidido nos pênaltis. `resolveBracket`
 trata empate sem `advancedSide` como indefinido (a árvore espera) e expõe
 `advancedSide?: HOME|AWAY` para a fonte/admin gravar o classificado — a
 coluna de schema correspondente entra junto do auto-avanço.
+
+### 45. Auto-avanço do mata-mata + "Fure a Chave" (Fases 10b/10d)
+
+**Auto-avanço (10b):** coluna aditiva `Match.advancedSide MatchSide?`
+(classificado no empate/pênaltis) — alimentada pelo flag `competitor.winner`
+da ESPN no sync ao vivo, reorientada pro nosso mando. `KNOCKOUT_SCHEDULE`
+(kickoff/sede fixos da FIFA) + `advanceBracket` criam/preenchem as linhas
+`wc89..wc104` assim que os dois feeders de um slot decidem. Roda no cron de
+10 min (`lock-matches`); idempotente e seguro como o seed (#6): só cria ou
+ajusta times de jogo ainda `SCHEDULED`, nunca toca placar/status. Assim o
+palpite normal flui por todo o mata-mata sem trabalho manual.
+
+**Fure a Chave (10d):** tabela `BracketPick { userId, matchId, advancingTeam }`
+— o palpite de quem avança em cada confronto. Trava por confronto no kickoff
+(mesma `isMatchLocked`, server-side). Pontos 100% derivados (#21) via
+`bracketPointsByUser` sobre a árvore resolvida e **somados ao total do
+ranking** pelo mesmo `extraPoints` das apostas de torneio (contam pra elo,
+duelo, rivalidade). Curva aprovada pelo dono: 16-avos +1, oitavas +2,
+quartas +4, semi +6, final +10 (disputa de 3º fora, 0). UI unificada em
+`/chaveamento`: o palpite É a projeção — cravar um time o joga adiante na
+árvore (mesmo mecanismo do "E se?", agora persistido) e pontua quando o
+jogo encerra; reality (ouro) e palpite (🔮) ficam separados. Badge do
+"furador de fase" fica como follow-up.

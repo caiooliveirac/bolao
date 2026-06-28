@@ -88,6 +88,7 @@ model User {
   predictions       Prediction[]
   reactions         PredictionReaction[]
   tournamentBets    TournamentBet[]
+  bracketPicks      BracketPick[]
   passwordResets    PasswordResetToken[]
   badges            UserBadge[]
   difficultyChanges DifficultyAuditLog[]
@@ -135,6 +136,9 @@ model Match {
   status     MatchStatus     @default(SCHEDULED)
   homeScore  Int?
   awayScore  Int?
+  /// Mata-mata: lado que avançou quando o jogo empatou (pênaltis). O placar
+  /// sozinho não revela o classificado; alimenta o auto-avanço do chaveamento.
+  advancedSide MatchSide?
   dataSource MatchDataSource @default(MANUAL)
   /// Id do jogo na ESPN — casado por times+data no primeiro sync ao vivo
   espnId     String?         @unique
@@ -221,6 +225,25 @@ model TournamentBet {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, type])
+}
+
+/// "Fure a Chave" (Fase 10d): o palpite de quem avança em cada confronto do
+/// mata-mata. Trava por confronto no kickoff do jogo (mesma `isMatchLocked`).
+/// Pontos derivados a cada leitura dos resultados reais (#21) — nada salvo.
+model BracketPick {
+  id            String   @id @default(cuid())
+  userId        String
+  /// id do nó do chaveamento (= id do Match: wc73..wc104).
+  matchId       String
+  /// Nome do time que o usuário crava como classificado do confronto.
+  advancingTeam String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, matchId])
+  @@index([matchId])
 }
 
 /// Resultado oficial definido pelo admin — pontos derivam dele a cada

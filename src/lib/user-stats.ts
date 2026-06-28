@@ -1,3 +1,5 @@
+import { resolveBracket, type BracketMatchInput } from "@/lib/bracket";
+import { bracketPointsByUser } from "@/lib/bracket-scoring";
 import {
   bonusPointsByUser,
   computeRoundBonuses,
@@ -38,6 +40,8 @@ export interface UserGameContext {
   currentRound: number | null;
   /** Pontos de apostas de torneio já decididas a meu favor. */
   myTournamentPoints: number;
+  /** Pontos do "Fure a Chave" já creditados a mim. */
+  myBracketPoints: number;
   /** Total "oficial" (mesmo número do ranking geral): palpites + bônus + torneio. */
   myTotal: number;
   /** Meu duelo mais recente (parcial se a rodada está em andamento). */
@@ -65,7 +69,7 @@ export async function getUserGameContext(
   // Lazy: congela os duelos de rodadas que já começaram (idempotente).
   await ensureDuels();
 
-  const [users, allMatches, predictions, duels, tBets, tResults] =
+  const [users, allMatches, predictions, duels, tBets, tResults, bracketPicks] =
     await Promise.all([
       db.user.findMany({ select: { id: true, name: true } }),
       db.match.findMany({
@@ -76,6 +80,9 @@ export async function getUserGameContext(
       db.duel.findMany({ orderBy: { round: "asc" } }),
       db.tournamentBet.findMany(),
       db.tournamentResult.findMany(),
+      db.bracketPick.findMany({
+        select: { userId: true, matchId: true, advancingTeam: true },
+      }),
     ]);
 
   const finished = allMatches.filter(
@@ -129,15 +136,34 @@ export async function getUserGameContext(
     predictions,
   );
 
-  // Geral soma palpites + bônus de rodada + apostas de torneio decididas.
+  // Geral soma palpites + bônus de rodada + apostas de torneio + Fure a Chave.
   const tournamentPoints = tournamentPointsByUser(
     tBets,
     Object.fromEntries(
       tResults.map((r) => [r.type, r.value]),
     ) as TournamentResults,
   );
+
+  // Fure a Chave (Fase 10d): pontos derivados da árvore resolvida.
+  const knockoutInputs: BracketMatchInput[] = allMatches
+    .filter((m) => m.round === null)
+    .map((m) => ({
+      id: m.id,
+      homeTeam: m.homeTeam,
+      awayTeam: m.awayTeam,
+      homeScore: m.homeScore,
+      awayScore: m.awayScore,
+      status: m.status,
+      advancedSide: m.advancedSide,
+    }));
+  const bracketResolved = resolveBracket(knockoutInputs);
+  const bracketPoints = bracketPointsByUser(bracketPicks, bracketResolved);
+
   const extraPoints = bonusPointsByUser(bonuses);
   for (const [uid, pts] of tournamentPoints) {
+    extraPoints.set(uid, (extraPoints.get(uid) ?? 0) + pts);
+  }
+  for (const [uid, pts] of bracketPoints) {
     extraPoints.set(uid, (extraPoints.get(uid) ?? 0) + pts);
   }
 
@@ -206,6 +232,7 @@ export async function getUserGameContext(
     social,
     myBonuses: bonuses.get(userId) ?? [],
     myTournamentPoints: tournamentPoints.get(userId) ?? 0,
+    myBracketPoints: bracketPoints.get(userId) ?? 0,
     myTotal: myRow?.total ?? stats.total,
     currentRound: pendingRounds.length > 0 ? Math.min(...pendingRounds) : null,
     myDuel: latestDuel
