@@ -1,12 +1,13 @@
 /**
- * Seed idempotente: 72 jogos da fase de grupos (ids estáveis wc01..wc72)
- * e o catálogo de badges. Rode com `pnpm db:seed`.
+ * Seed idempotente: 72 jogos da fase de grupos (ids estáveis wc01..wc72),
+ * 16 das oitavas/mata-mata (wc73..wc88) e o catálogo de badges. Rode com
+ * `pnpm db:seed`. Nunca sobrescreve resultado/status já lançado (#6).
  */
 import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 
-import { buildGroupStageMatches } from "../src/lib/wc2026";
+import { buildGroupStageMatches, buildRoundOf32Matches } from "../src/lib/wc2026";
 import { PrismaClient } from "../src/generated/prisma/client";
 import type { BadgeRarity } from "../src/generated/prisma/client";
 
@@ -87,7 +88,7 @@ const BADGES: Array<{
 ];
 
 async function main() {
-  const matches = buildGroupStageMatches();
+  const matches = [...buildGroupStageMatches(), ...buildRoundOf32Matches()];
 
   for (const m of matches) {
     await db.match.upsert({

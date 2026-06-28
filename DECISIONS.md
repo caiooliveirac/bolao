@@ -395,3 +395,20 @@ botão "Confirmar" virou "Encerrar e pontuar" (verde) vs "Salvar parcial"
 (gold), com aviso explícito de que parcial NÃO pontua. Como pontos são
 derivados (#13/#21), basta um `UPDATE Match SET status='FINISHED'` para
 reverter casos como esse — feito direto no banco da prod.
+
+### 43. Mata-mata entra como dado puro: oitavas (R32) com round/group null
+
+A continuação da Copa não pediu código novo — o modelo já previa o
+mata-mata (#28, #40): jogo com `round`/`group` nulos pontua normal por
+placar/zebra mas fica fora das janelas de aposta de torneio
+(`betWindowBoundaries`) e compartilha um único pool de dobra. Bastou
+semear os 16 confrontos reais das oitavas (`R32_SEED`/`buildRoundOf32Matches`,
+ids `wc73..wc88`) com times dos classificados e tabela conferida no
+scoreboard da ESPN (mesma fonte do sync ao vivo). Mando segue a ESPN para
+o `findSnapshotForMatch` casar sem `flipped`; horários já em UTC. O seed
+upsert por id estável é idempotente e nunca toca resultado/status (#6); as
+seleções já estão em `FLAGS` e `ESPN_TEAM_ABBR`, então bandeira e sync ao
+vivo funcionam sem mapa novo. Sem rodada, não há duelo nem missão de
+rodada no mata-mata (a degradação aceita em #28) — o bracket interno do
+grupo segue como Fase 9 à parte. Próximas fases reservam `wc89..wc104`
+(R16, quartas, semi, 3º, final), seguindo a numeração FIFA de 104 jogos.

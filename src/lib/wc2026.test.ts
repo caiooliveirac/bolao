@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { buildGroupStageMatches, FLAGS, WC_SEED } from "./wc2026";
+import { ESPN_TEAM_ABBR } from "./livescore/espn";
+import {
+  buildGroupStageMatches,
+  buildRoundOf32Matches,
+  FLAGS,
+  R32_SEED,
+  WC_SEED,
+} from "./wc2026";
 
 const matches = buildGroupStageMatches();
+const knockout = buildRoundOf32Matches();
 
 describe("tabela da fase de grupos (WC_SEED)", () => {
   it("tem exatamente 72 jogos", () => {
@@ -82,6 +90,60 @@ describe("tabela da fase de grupos (WC_SEED)", () => {
 
   it("todo jogo tem sede preenchida", () => {
     for (const m of matches) {
+      expect(m.venue.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("oitavas / mata-mata (R32_SEED)", () => {
+  it("tem exatamente 16 jogos", () => {
+    expect(R32_SEED).toHaveLength(16);
+    expect(knockout).toHaveLength(16);
+  });
+
+  it("tem ids estáveis e únicos wc73..wc88, sem colidir com a fase de grupos", () => {
+    const ids = knockout.map((m) => m.id);
+    expect(new Set(ids).size).toBe(16);
+    expect(ids[0]).toBe("wc73");
+    expect(ids[15]).toBe("wc88");
+    const groupIds = new Set(matches.map((m) => m.id));
+    expect(ids.every((id) => !groupIds.has(id))).toBe(true);
+  });
+
+  it("não tem rodada nem grupo (fica fora das janelas de aposta e do pool de dobra)", () => {
+    for (const m of knockout) {
+      expect(m.round).toBeNull();
+      expect(m.group).toBeNull();
+    }
+  });
+
+  it("não repete seleção: 32 classificados distintos", () => {
+    const teams = knockout.flatMap((m) => [m.homeTeam, m.awayTeam]);
+    expect(new Set(teams).size).toBe(32);
+  });
+
+  it("toda seleção tem bandeira (FLAGS) e abreviação ESPN (sync ao vivo)", () => {
+    for (const m of knockout) {
+      for (const team of [m.homeTeam, m.awayTeam]) {
+        expect(FLAGS[team], `bandeira de ${team}`).toBeDefined();
+        expect(ESPN_TEAM_ABBR[team], `abreviação ESPN de ${team}`).toBeDefined();
+      }
+    }
+  });
+
+  it("guarda kickoffs UTC válidos, todos depois da fase de grupos", () => {
+    const groupEnd = new Date("2026-06-28T02:00:00Z").getTime();
+    // Abertura das oitavas: 28/06 19:00 UTC.
+    expect(knockout[0].kickoffAt.toISOString()).toBe("2026-06-28T19:00:00.000Z");
+    for (const m of knockout) {
+      const t = m.kickoffAt.getTime();
+      expect(Number.isNaN(t)).toBe(false);
+      expect(t).toBeGreaterThanOrEqual(groupEnd);
+    }
+  });
+
+  it("todo jogo tem sede preenchida", () => {
+    for (const m of knockout) {
       expect(m.venue.length).toBeGreaterThan(0);
     }
   });

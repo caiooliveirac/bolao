@@ -126,3 +126,60 @@ export function buildGroupStageMatches(): GroupStageMatch[] {
     };
   });
 }
+
+/**
+ * Mata-mata — 16 jogos das oitavas (Round of 32), ids estáveis wc73..wc88.
+ * Times definidos pelos classificados reais; tabela (mando/horário/sede)
+ * conferida no scoreboard da ESPN (fifa.world). Por DECISIONS #28/#40 os
+ * jogos de mata-mata têm `round`/`group` nulos: ficam fora das janelas de
+ * aposta de torneio e do pool de dobra por rodada da fase de grupos.
+ *
+ * Mando segue a ESPN para o sync ao vivo casar sem espelhar (`flipped`).
+ * Horários já em UTC (a fonte entrega "...Z"); o banco guarda sempre UTC.
+ *
+ * [kickoff UTC ISO, mandante, visitante, sede]
+ */
+type KnockoutRow = [string, string, string, string];
+
+export const R32_SEED: KnockoutRow[] = [
+  ["2026-06-28T19:00Z", "África do Sul", "Canadá", "Los Angeles"],
+  ["2026-06-29T17:00Z", "Brasil", "Japão", "Houston"],
+  ["2026-06-29T20:30Z", "Alemanha", "Paraguai", "Boston"],
+  ["2026-06-30T01:00Z", "Holanda", "Marrocos", "Monterrey"],
+  ["2026-06-30T17:00Z", "C. do Marfim", "Noruega", "Dallas"],
+  ["2026-06-30T21:00Z", "França", "Suécia", "Nova York/NJ"],
+  ["2026-07-01T01:00Z", "México", "Equador", "Cidade do México"],
+  ["2026-07-01T16:00Z", "Inglaterra", "RD Congo", "Atlanta"],
+  ["2026-07-01T20:00Z", "Bélgica", "Senegal", "Seattle"],
+  ["2026-07-02T00:00Z", "Estados Unidos", "Bósnia", "San Francisco"],
+  ["2026-07-02T19:00Z", "Espanha", "Áustria", "Los Angeles"],
+  ["2026-07-02T23:00Z", "Portugal", "Croácia", "Toronto"],
+  ["2026-07-03T03:00Z", "Suíça", "Argélia", "Vancouver"],
+  ["2026-07-03T18:00Z", "Austrália", "Egito", "Dallas"],
+  ["2026-07-03T22:00Z", "Argentina", "Cabo Verde", "Miami"],
+  ["2026-07-04T01:30Z", "Colômbia", "Gana", "Kansas City"],
+];
+
+export interface KnockoutMatch {
+  /** id estável e idempotente: wc73..wc88 (oitavas) */
+  id: string;
+  /** mata-mata não tem rodada nem grupo (DECISIONS #28/#40) */
+  round: null;
+  group: null;
+  homeTeam: string;
+  awayTeam: string;
+  venue: string;
+  kickoffAt: Date;
+}
+
+export function buildRoundOf32Matches(): KnockoutMatch[] {
+  return R32_SEED.map(([iso, homeTeam, awayTeam, venue], i) => ({
+    id: `wc${String(73 + i).padStart(2, "0")}`,
+    round: null,
+    group: null,
+    homeTeam,
+    awayTeam,
+    venue,
+    kickoffAt: new Date(iso),
+  }));
+}
