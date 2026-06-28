@@ -412,3 +412,22 @@ vivo funcionam sem mapa novo. Sem rodada, não há duelo nem missão de
 rodada no mata-mata (a degradação aceita em #28) — o bracket interno do
 grupo segue como Fase 9 à parte. Próximas fases reservam `wc89..wc104`
 (R16, quartas, semi, 3º, final), seguindo a numeração FIFA de 104 jogos.
+
+### 44. Chaveamento como topologia estática + resolução derivada (`bracket.ts`)
+
+A árvore do mata-mata (Fase 10) é config estática + função pura
+`resolveBracket`, sem nada persistido (#13/#21): dado o placar de cada
+jogo, o vencedor sobe sozinho para o slot seguinte e corrigir um resultado
+reconstrói a árvore. A topologia foi conferida contra o `matchNumber`
+oficial da FIFA no core API da ESPN (M73..M104) — e os ids `wc73..wc88` das
+oitavas **não** seguem a ordem dos match numbers (ex.: `wc86`=Austrália×Egito
+é o M88), então o mapa feeder→jogo é explícito, casado pelo PAR DE TIMES,
+nunca por aritmética (assumir teria cabeado a árvore errada — pego em
+revisão). Jogos `wc89..wc104` ainda não existem como `Match` até os times
+serem conhecidos; a topologia diz quem alimenta cada slot.
+
+Lacuna assumida: o `Match` guarda só `homeScore/awayScore`, que não
+revela o classificado num empate decidido nos pênaltis. `resolveBracket`
+trata empate sem `advancedSide` como indefinido (a árvore espera) e expõe
+`advancedSide?: HOME|AWAY` para a fonte/admin gravar o classificado — a
+coluna de schema correspondente entra junto do auto-avanço.

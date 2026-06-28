@@ -297,3 +297,51 @@ página/seção de bracket (visual de chaveamento), seed da badge.
 **Aceite:** seeds congelam uma única vez (idempotente); avanço por rodada
 correto incl. critério de empate; bracket de 4 e ausência de bracket cobertos
 por teste.
+
+> Nota: o `src/lib/bracket.ts` citado acima passou a ser a árvore REAL da
+> Copa (Fase 10). O bracket interno do grupo, quando vier, fica num módulo
+> próprio (ex.: `group-bracket.ts`) para não colidir.
+
+---
+
+## Fase 10 — Chaveamento real + "Fure a Chave" — tamanho L (em andamento)
+
+**Objetivo:** transformar o mata-mata num espetáculo de acompanhar. A árvore
+real da Copa vira tela viva; quem quiser, ainda crava o bracket inteiro de
+antemão e pontua por acerto de classificado.
+
+**10a — Fundação (FEITO):** `src/lib/bracket.ts` — topologia estática
+conferida no `matchNumber` da FIFA (M73..M104) + `resolveBracket` puro
+(vencedor sobe sozinho, placeholders "Vencedor …", caminho do time). Testes
+cobrindo topologia, pênaltis (`advancedSide`) e disputa de 3º. Ver
+DECISIONS #44.
+
+**10b — Auto-avanço (schema leve):** quando uma fase real termina, preencher
+as linhas `Match` da fase seguinte (`wc89..wc104`) com os classificados —
+sem trabalho manual. Exige: coluna `Match.advancedSide` (classificado em
+empate/pênaltis, alimentada pela ESPN `competitor.winner` ou pelo admin) e
+um passo no sync ao vivo / cron que cria-ou-atualiza os jogos seguintes a
+partir de `BRACKET` + datas/sedes estáticas (a definir em `bracket.ts`).
+Mantém o palpite fluindo por todo o mata-mata. Migration aditiva (#prod).
+
+**10c — Tela do chaveamento (sem schema):** página `/chaveamento` (RSC) com
+a árvore derivada; jogo LIVE pulsa com placar; "caminho do seu campeão"
+(usa `TournamentBet CHAMPION`) com progresso; client component leve para o
+simulador "E se?" e o modo "focar minha chave" (mobile). Confrontos
+possíveis ("Brasil x Argentina possível na semi") derivados da árvore.
+
+**10d — "Fure a Chave" (schema + pontuação):** cada um prevê quem avança em
+cada confronto, do 16-avos ao campeão; pontua por classificado certo,
+escalando por fase. Tabela `BracketPick { userId, matchId, advancingTeam }`;
+pontos derivados (#21) dos resultados reais; trava por confronto no kickoff
+do jogo correspondente (mesma regra do `isMatchLocked`). Badge nova para o
+furador perfeito de uma fase. Curva de pontos default (ajustável pelo dono):
+16-avos +1, oitavas +2, quartas +4, semi +6, final/campeão +10.
+
+**Arquivos:** `src/lib/bracket.ts` (feito) + `bracket-scoring.ts` + testes,
+`prisma/schema.prisma` (`Match.advancedSide`, `BracketPick`), sync/cron do
+auto-avanço, `src/app/(app)/chaveamento/` + componentes, seed de badge.
+
+**Aceite:** árvore bate com os resultados reais; auto-avanço idempotente e
+nunca sobrescreve placar (#6); empate/pênaltis resolvido; "Fure a Chave"
+trava por confronto e pontua derivado; tudo coberto por teste.
