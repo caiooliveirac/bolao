@@ -324,11 +324,14 @@ um passo no sync ao vivo / cron que cria-ou-atualiza os jogos seguintes a
 partir de `BRACKET` + datas/sedes estáticas (a definir em `bracket.ts`).
 Mantém o palpite fluindo por todo o mata-mata. Migration aditiva (#prod).
 
-**10c — Tela do chaveamento (sem schema):** página `/chaveamento` (RSC) com
-a árvore derivada; jogo LIVE pulsa com placar; "caminho do seu campeão"
-(usa `TournamentBet CHAMPION`) com progresso; client component leve para o
-simulador "E se?" e o modo "focar minha chave" (mobile). Confrontos
-possíveis ("Brasil x Argentina possível na semi") derivados da árvore.
+**10c — Tela do chaveamento (sem schema) — FEITO:** página `/chaveamento`
+(RSC) + `BracketBoard` (client) com a árvore derivada por `resolveBracket`
+(mesma função do servidor, reusada no client p/ o "E se?"). Seções por fase
+(16-avos→final), placeholders "Vencedor/Perdedor … (Mxx)", vencedores em
+ouro / perdedores riscados, jogo LIVE pulsa, "caminho do seu campeão"
+(usa `TournamentBet CHAMPION`) e simulador "E se?" (toque num time projeta
+o avanço; "Limpar simulação" reseta). Link "Chave" no nav. Falta polir:
+conectores visuais da árvore e "confrontos possíveis".
 
 **10d — "Fure a Chave" (schema + pontuação):** cada um prevê quem avança em
 cada confronto, do 16-avos ao campeão; pontua por classificado certo,

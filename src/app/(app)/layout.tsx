@@ -61,6 +61,12 @@ export default async function AppLayout({
             Ranking
           </Link>
           <Link
+            href="/chaveamento"
+            className="rounded-lg border border-line px-3 py-2 text-dim hover:text-light"
+          >
+            Chave
+          </Link>
+          <Link
             href="/meu-jogo"
             className="rounded-lg border border-line px-3 py-2 text-dim hover:text-light"
           >

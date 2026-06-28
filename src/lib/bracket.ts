@@ -180,9 +180,6 @@ export function decideOutcome(
   return null;
 }
 
-const teamOf = (m: BracketMatchInput | undefined, side: SlotSide) =>
-  side === "HOME" ? (m?.homeTeam ?? null) : (m?.awayTeam ?? null);
-
 /**
  * Resolve a árvore inteira a partir dos jogos disponíveis. Aceita tanto os
  * 16-avos semeados quanto jogos posteriores já criados; o que ainda não
