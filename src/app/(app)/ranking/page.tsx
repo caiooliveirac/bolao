@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { DuelList, type DuelListItem } from "@/components/ranking/duel-list";
@@ -107,6 +108,7 @@ export default async function RankingPage({
   }>;
 }) {
   const session = await auth();
+  if (!session?.user) redirect("/entrar");
   const { rodada, jogador, compare, filtro } = await searchParams;
   const round = ["1", "2", "3"].includes(rodada ?? "")
     ? Number(rodada)
