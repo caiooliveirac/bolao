@@ -6,6 +6,8 @@ import { DuelList, type DuelListItem } from "@/components/ranking/duel-list";
 import { LiveBoard } from "@/components/ranking/live-board";
 import { RoundAwards } from "@/components/ranking/round-awards";
 import { computeRoundAwards } from "@/lib/awards";
+import { resolveBracket } from "@/lib/bracket";
+import { bracketPointsByUser } from "@/lib/bracket-scoring";
 import {
   bonusPointsByUser,
   computeRoundBonuses,
@@ -69,7 +71,7 @@ export default async function RankingPage({
       ? { groupId: currentUser.groupId }
       : { id: session!.user.id };
 
-  const [users, allMatches, predictions, userBadges, tBets, tResults] =
+  const [users, allMatches, predictions, userBadges, tBets, tResults, bracketPicks] =
     await Promise.all([
       db.user.findMany({ where: usersWhere, select: { id: true, name: true } }),
       db.match.findMany({ include: { difficulty: true } }),
@@ -77,6 +79,9 @@ export default async function RankingPage({
       db.userBadge.findMany({ include: { badge: { select: { icon: true } } } }),
       db.tournamentBet.findMany(),
       db.tournamentResult.findMany(),
+      db.bracketPick.findMany({
+        select: { userId: true, matchId: true, advancingTeam: true },
+      }),
     ]);
 
   const badgesByUser = Map.groupBy(userBadges, (ub) => ub.userId);
@@ -115,8 +120,24 @@ export default async function RankingPage({
   ) as TournamentResults;
   const betBoundaries = betWindowBoundaries(allMatches);
   const tournamentPoints = tournamentPointsByUser(tBets, results, betBoundaries);
+  const knockoutInputs = allMatches
+    .filter((m) => m.round === null)
+    .map((m) => ({
+      id: m.id,
+      homeTeam: m.homeTeam,
+      awayTeam: m.awayTeam,
+      homeScore: m.homeScore,
+      awayScore: m.awayScore,
+      status: m.status,
+      advancedSide: m.advancedSide,
+    }));
+  const bracketResolved = resolveBracket(knockoutInputs);
+  const bracketPoints = bracketPointsByUser(bracketPicks, bracketResolved);
   const withTournament = (base: Map<string, number>) => {
     for (const [uid, pts] of tournamentPoints) {
+      base.set(uid, (base.get(uid) ?? 0) + pts);
+    }
+    for (const [uid, pts] of bracketPoints) {
       base.set(uid, (base.get(uid) ?? 0) + pts);
     }
     return base;
