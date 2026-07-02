@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { DuelList, type DuelListItem } from "@/components/ranking/duel-list";
 import { LiveBoard } from "@/components/ranking/live-board";
 import { RoundAwards } from "@/components/ranking/round-awards";
+import { LocalTime } from "@/components/ui/local-time";
 import { computeRoundAwards } from "@/lib/awards";
 import { resolveBracket } from "@/lib/bracket";
 import { bracketPointsByUser } from "@/lib/bracket-scoring";
@@ -20,8 +21,9 @@ import { liveStatusLabel } from "@/lib/livescore/labels";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { ensureDuels, resolveDuel } from "@/lib/duels";
 import { computeUserStats } from "@/lib/gamification";
-import { computeStandings, standingsDelta } from "@/lib/ranking";
+import { computeStandings, standingsDelta, type StandingRow } from "@/lib/ranking";
 import { hasScoringResult, scoringResultOf } from "@/lib/match-result";
+import { scorePrediction } from "@/lib/scoring";
 import { assignTiers } from "@/lib/tiers";
 import {
   betMultiplier,
@@ -41,16 +43,75 @@ const MEDAL_STYLES = [
   "border-[#B07A4A]/70 text-[#B07A4A]",
 ];
 
+const RECENT_MATCH_LIMIT = 30;
+
+type RankingFilter =
+  | "geral"
+  | "ultimos-10"
+  | "grupos"
+  | "mata-mata"
+  | "zebras"
+  | "exatos";
+
+const FILTER_TABS: Array<{ id: RankingFilter; label: string }> = [
+  { id: "geral", label: "Geral" },
+  { id: "ultimos-10", label: "Últ. 10" },
+  { id: "grupos", label: "Grupos" },
+  { id: "mata-mata", label: "Mata-mata" },
+  { id: "zebras", label: "Zebras" },
+  { id: "exatos", label: "Exatos" },
+];
+
+function normalizeFilter(
+  raw: string | undefined,
+  round: number | undefined,
+): RankingFilter {
+  if (round !== undefined) return "geral";
+  return FILTER_TABS.some((tab) => tab.id === raw)
+    ? (raw as RankingFilter)
+    : "geral";
+}
+
+function rerankRows(
+  rows: StandingRow[],
+  metricOf: (row: StandingRow) => number,
+): StandingRow[] {
+  const sorted = [...rows].sort(
+    (a, b) =>
+      metricOf(b) - metricOf(a) ||
+      b.total - a.total ||
+      b.exacts - a.exacts ||
+      b.winners - a.winners ||
+      a.name.localeCompare(b.name, "pt-BR"),
+  );
+
+  let lastKey = "";
+  let lastPosition = 0;
+  return sorted.map((row, index) => {
+    const key = `${metricOf(row)}|${row.total}|${row.exacts}|${row.winners}`;
+    const position = key === lastKey ? lastPosition : index + 1;
+    lastKey = key;
+    lastPosition = position;
+    return { ...row, position };
+  });
+}
+
 export default async function RankingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ rodada?: string; jogador?: string }>;
+  searchParams: Promise<{
+    rodada?: string;
+    jogador?: string;
+    compare?: string;
+    filtro?: string;
+  }>;
 }) {
   const session = await auth();
-  const { rodada, jogador } = await searchParams;
+  const { rodada, jogador, compare, filtro } = await searchParams;
   const round = ["1", "2", "3"].includes(rodada ?? "")
     ? Number(rodada)
     : undefined;
+  const rankingFilter = normalizeFilter(filtro, round);
 
   // Pontuação lê do snapshot travado — garante o lazy lock antes.
   // Duelos congelam quando o primeiro jogo da rodada trava (idempotente).
@@ -88,6 +149,7 @@ export default async function RankingPage({
 
   const badgesByUser = Map.groupBy(userBadges, (ub) => ub.userId);
   const nameOf = new Map(users.map((u) => [u.id, u.name]));
+  const matchById = new Map(allMatches.map((m) => [m.id, m]));
 
   const finished = allMatches.filter(
     (m) => m.status === "FINISHED" && hasScoringResult(m),
@@ -166,28 +228,106 @@ export default async function RankingPage({
     return base;
   };
 
-  const standings = computeStandings(
+  const generalBonusPoints = withTournament(bonusPointsByUser(bonuses));
+  const roundBonusPoints =
+    round === undefined ? generalBonusPoints : bonusPointsByUser(bonuses, round);
+
+  const baseStandings = computeStandings(
     users,
     rankingMatches,
     predictions,
     round,
-    round === undefined
-      ? withTournament(bonusPointsByUser(bonuses))
-      : bonusPointsByUser(bonuses, round),
+    roundBonusPoints,
   );
+
+  const recentTenMatchIds = new Set(
+    finishedInputs
+      .slice(-10)
+      .map((m) => m.id),
+  );
+
+  const standings = (() => {
+    if (round !== undefined) return baseStandings;
+
+    switch (rankingFilter) {
+      case "ultimos-10":
+        return computeStandings(
+          users,
+          rankingMatches.filter((m) => recentTenMatchIds.has(m.id)),
+          predictions,
+          undefined,
+        );
+      case "grupos":
+        return computeStandings(
+          users,
+          rankingMatches.filter((m) => m.round !== null),
+          predictions,
+          undefined,
+          bonusPointsByUser(bonuses),
+        );
+      case "mata-mata":
+        return computeStandings(
+          users,
+          rankingMatches.filter((m) => m.round === null),
+          predictions,
+          undefined,
+        );
+      case "zebras":
+        return rerankRows(baseStandings, (row) => row.rarityPoints);
+      case "exatos":
+        return rerankRows(baseStandings, (row) => row.exacts);
+      default:
+        return baseStandings;
+    }
+  })();
 
   // Elo é sempre do ranking GERAL, mesmo olhando uma rodada isolada.
   const overall =
     round === undefined
-      ? standings
+      ? baseStandings
       : computeStandings(
           users,
           rankingMatches,
           predictions,
           undefined,
-          withTournament(bonusPointsByUser(bonuses)),
+          generalBonusPoints,
         );
   const tierByUser = assignTiers(overall);
+
+  const completedRounds = [1, 2, 3].filter((r) => {
+    const matches = allMatches.filter((m) => m.round === r);
+    return (
+      matches.length > 0 &&
+      matches.every((m) => m.status === "FINISHED" && hasScoringResult(m))
+    );
+  });
+
+  const roundProgressByUser = new Map<
+    string,
+    Array<{ round: number; position: number; total: number }>
+  >();
+  for (const r of completedRounds) {
+    const roundBonusesUpTo = new Map(
+      users.map((u) => [
+        u.id,
+        (bonuses.get(u.id) ?? [])
+          .filter((b) => b.round <= r)
+          .reduce((sum, b) => sum + b.points, 0),
+      ]),
+    );
+    const snapshot = computeStandings(
+      users,
+      rankingMatches.filter((m) => m.round !== null && (m.round ?? 99) <= r),
+      predictions,
+      undefined,
+      roundBonusesUpTo,
+    );
+    for (const row of snapshot) {
+      const acc = roundProgressByUser.get(row.userId) ?? [];
+      acc.push({ round: r, position: row.position, total: row.total });
+      roundProgressByUser.set(row.userId, acc);
+    }
+  }
 
   // Vitrine das apostas de torneio: pública desde o 1º kickoff do torneio
   // (copiar aposta alheia depois custa caro — o multiplicador já caiu).
@@ -259,6 +399,10 @@ export default async function RankingPage({
   const podium = standings.filter((r) => r.played > 0).slice(0, 3);
   const rest = standings.filter((r) => !podium.includes(r));
   const selectedUserId = users.some((u) => u.id === jogador) ? jogador! : null;
+  const compareUserId =
+    selectedUserId && compare && compare !== selectedUserId && users.some((u) => u.id === compare)
+      ? compare
+      : null;
   const selectedRow = selectedUserId
     ? standings.find((r) => r.userId === selectedUserId) ?? null
     : null;
@@ -282,11 +426,128 @@ export default async function RankingPage({
         ),
       )
     : null;
+  const compareRow = compareUserId
+    ? standings.find((r) => r.userId === compareUserId) ?? null
+    : null;
+  const compareTier = compareUserId ? tierByUser.get(compareUserId) ?? null : null;
+  const compareStats = compareUserId
+    ? computeUserStats(
+        finishedInputs,
+        new Map(
+          predictions
+            .filter((p) => p.userId === compareUserId)
+            .map((p) => [
+              p.matchId,
+              {
+                homeGoals: p.homeGoals,
+                awayGoals: p.awayGoals,
+                isDouble: p.isDouble,
+              },
+            ]),
+        ),
+      )
+    : null;
+  const selectedRecentExact = selectedStats
+    ? [...selectedStats.history]
+        .reverse()
+        .filter((h) => h.breakdown.exact)
+        .slice(0, RECENT_MATCH_LIMIT)
+    : [];
+  const selectedRecentMisses = selectedStats
+    ? [...selectedStats.history]
+        .reverse()
+        .filter((h) => h.breakdown.total === 0)
+        .slice(0, RECENT_MATCH_LIMIT)
+    : [];
+  const selectedRecentForm = selectedStats
+    ? [...selectedStats.history].reverse().slice(0, 12)
+    : [];
+  const selectedPredictionHeatmap = selectedUserId
+    ? (() => {
+        const counts = new Map<string, number>();
+        for (const prediction of predictions.filter((p) => p.userId === selectedUserId)) {
+          const key = `${Math.min(prediction.homeGoals, 4)}-${Math.min(prediction.awayGoals, 4)}`;
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+        return counts;
+      })()
+    : new Map<string, number>();
+  const selectedProgress = selectedUserId
+    ? roundProgressByUser.get(selectedUserId) ?? []
+    : [];
+  const compareProgress = compareUserId
+    ? roundProgressByUser.get(compareUserId) ?? []
+    : [];
 
-  const rankingHref = (userId?: string | null) => {
+  const latestCompletedRound = completedRounds.at(-1) ?? null;
+  const latestRoundMatches =
+    latestCompletedRound == null
+      ? []
+      : allMatches.filter((m) => m.round === latestCompletedRound);
+  const latestRoundAwards =
+    latestCompletedRound == null
+      ? []
+      : computeRoundAwards(
+          users,
+          latestRoundMatches.flatMap((m) => {
+            const result = scoringResultOf(m);
+            return result
+              ? [{
+                  id: m.id,
+                  homeScore: m.homeScore!,
+                  awayScore: m.awayScore!,
+                  regulationHomeScore: result.homeGoals,
+                  regulationAwayScore: result.awayGoals,
+                  probabilities: m.difficulty,
+                }]
+              : [];
+          }),
+          predictions.filter((p) => visibleForBets.has(p.userId)),
+        );
+
+  const socialFeed = finished
+    .slice()
+    .sort((a, b) => b.kickoffAt.getTime() - a.kickoffAt.getTime())
+    .slice(0, 6)
+    .flatMap((match) => {
+      const result = scoringResultOf(match);
+      if (!result) return [];
+      const rows = predictions
+        .filter((p) => p.matchId === match.id && visibleForBets.has(p.userId))
+        .map((p) => ({
+          name: nameOf.get(p.userId) ?? "—",
+          breakdown: scorePrediction(p, result, match.difficulty, {
+            double: p.isDouble,
+          }),
+        }));
+      if (rows.length === 0) return [];
+      const exacts = rows.filter((r) => r.breakdown.exact).length;
+      const zeroes = rows.filter((r) => r.breakdown.total === 0).length;
+      const zebraHits = rows.filter((r) => r.breakdown.rarityBonus >= 3).length;
+      const best = rows.toSorted((a, b) => b.breakdown.total - a.breakdown.total)[0];
+      const label = `${flag(match.homeTeam)} ${match.homeTeam} ${result.homeGoals}–${result.awayGoals} ${match.awayTeam} ${flag(match.awayTeam)}`;
+      return [
+        exacts > 0
+          ? `🎯 ${exacts} pessoa(s) cravaram ${label}`
+          : `📉 Ninguém cravou ${label}`,
+        zeroes === rows.length
+          ? `💥 Todo mundo zerou em ${label}`
+          : `🏆 ${best.name} foi o destaque com ${best.breakdown.total} pts em ${label}`,
+        ...(zebraHits > 0 ? [`🦓 ${zebraHits} acertaram zebra forte em ${label}`] : []),
+      ];
+    })
+    .slice(0, 8);
+
+  const rankingHref = (
+    userId?: string | null,
+    compareId?: string | null,
+    nextFilter?: string | null,
+  ) => {
     const params = new URLSearchParams();
     if (round !== undefined) params.set("rodada", String(round));
     if (userId) params.set("jogador", userId);
+    if (compareId) params.set("compare", compareId);
+    if (nextFilter && nextFilter !== "geral") params.set("filtro", nextFilter);
     const query = params.toString();
     return query ? `/ranking?${query}` : "/ranking";
   };
@@ -383,6 +644,51 @@ export default async function RankingPage({
       )
     : [];
 
+  const roundEditorial =
+    round !== undefined
+      ? (() => {
+          const rows = predictions.filter((p) =>
+            roundMatches.some((m) => m.id === p.matchId),
+          );
+          const completedScored = roundMatches.flatMap((m) => {
+            const result = scoringResultOf(m);
+            return result ? [{ match: m, result }] : [];
+          });
+          const exacts = completedScored.reduce(
+            (sum, { match, result }) =>
+              sum +
+              rows.filter(
+                (p) =>
+                  p.matchId === match.id &&
+                  p.homeGoals === result.homeGoals &&
+                  p.awayGoals === result.awayGoals,
+              ).length,
+            0,
+          );
+          const toughest = completedScored
+            .filter(({ match }) => match.difficulty)
+            .toSorted((a, b) => {
+              const pa = Math.min(
+                a.match.difficulty!.homeWinProbability,
+                a.match.difficulty!.drawProbability,
+                a.match.difficulty!.awayWinProbability,
+              );
+              const pb = Math.min(
+                b.match.difficulty!.homeWinProbability,
+                b.match.difficulty!.drawProbability,
+                b.match.difficulty!.awayWinProbability,
+              );
+              return pa - pb;
+            })[0];
+          return {
+            exacts,
+            toughest,
+            cards: rows.length,
+            awards: roundAwards.slice(0, 2),
+          };
+        })()
+      : null;
+
   const duelGroupWhere = isAdmin
     ? {}
     : currentUser?.groupId
@@ -448,6 +754,94 @@ export default async function RankingPage({
         </nav>
       </div>
 
+      {round === undefined && (
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {FILTER_TABS.map((tab) => (
+            <Link
+              key={tab.id}
+              href={rankingHref(selectedUserId, compareUserId, tab.id)}
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
+                rankingFilter === tab.id
+                  ? "border-gold bg-gold text-night"
+                  : "border-line text-dim hover:text-light"
+              }`}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {roundEditorial && (
+        <section className="rounded-2xl border border-line bg-pitch px-4 py-3">
+          <p className="text-[11px] font-semibold tracking-wide text-gold uppercase">
+            Editorial da {round}ª rodada
+          </p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-line bg-night/35 px-3 py-2">
+              <p className="text-[10px] tracking-wide text-dim uppercase">Cartelas lidas</p>
+              <p className="font-num text-lg font-bold text-light">{roundEditorial.cards}</p>
+            </div>
+            <div className="rounded-xl border border-line bg-night/35 px-3 py-2">
+              <p className="text-[10px] tracking-wide text-dim uppercase">Cravadas da rodada</p>
+              <p className="font-num text-lg font-bold text-light">{roundEditorial.exacts}</p>
+            </div>
+            <div className="rounded-xl border border-line bg-night/35 px-3 py-2 sm:col-span-2">
+              <p className="text-[10px] tracking-wide text-dim uppercase">Jogo mais espinhoso</p>
+              <p className="text-[12px] font-semibold text-light">
+                {roundEditorial.toughest
+                  ? `${flag(roundEditorial.toughest.match.homeTeam)} ${roundEditorial.toughest.match.homeTeam} × ${roundEditorial.toughest.match.awayTeam} ${flag(roundEditorial.toughest.match.awayTeam)}`
+                  : "Aguardando dificuldades travadas"}
+              </p>
+            </div>
+          </div>
+          {roundEditorial.awards.length > 0 && (
+            <p className="mt-2 text-[11.5px] text-dim">
+              {roundEditorial.awards.map((award) => `${award.icon} ${award.name}`).join(" · ")}
+            </p>
+          )}
+        </section>
+      )}
+
+      {round === undefined && latestCompletedRound !== null && latestRoundAwards.length > 0 && (
+        <section className="rounded-2xl border border-line bg-pitch px-4 py-3">
+          <p className="text-[11px] font-semibold tracking-wide text-gold uppercase">
+            Destaques da última rodada
+          </p>
+          <p className="mt-0.5 text-[12px] text-dim">{latestCompletedRound}ª rodada fechada</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            {latestRoundAwards.slice(0, 3).map((award) => (
+              <div key={award.id} className="rounded-xl border border-line bg-night/35 px-3 py-2.5">
+                <p className="text-[12px] font-semibold text-light">
+                  {award.icon} {award.name}
+                </p>
+                <p className="mt-1 text-[11px] text-dim">
+                  {award.winners.map((winner) => winner.name).join(", ") || "—"}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {socialFeed.length > 0 && (
+        <section className="rounded-2xl border border-line bg-pitch px-4 py-3">
+          <p className="text-[11px] font-semibold tracking-wide text-gold uppercase">
+            Radar social
+          </p>
+          <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
+            {socialFeed.map((item, index) => (
+              <p
+                key={`${index}:${item}`}
+                className="rounded-xl border border-line bg-night/35 px-3 py-2 text-[12px] text-light"
+              >
+                {item}
+              </p>
+            ))}
+          </div>
+        </section>
+      )}
+
       {selectedUserId && selectedRow && selectedStats && (
         <section className="rounded-2xl border border-gold/40 bg-gradient-to-br from-pitch-2 to-night p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -462,13 +856,28 @@ export default async function RankingPage({
                 {selectedRow.position}º lugar · {selectedRow.total} pts ·{" "}
                 {selectedTier?.name ?? "Sem elo"}
               </p>
+              {selectedProgress.length > 0 && (
+                <p className="mt-1 text-[11px] text-dim">
+                  evolução: {selectedProgress.map((step) => `${step.round}ª ${step.position}º`).join(" · ")}
+                </p>
+              )}
             </div>
-            <Link
-              href={rankingHref(null)}
-              className="rounded-full border border-line px-3 py-1.5 text-[11px] font-semibold text-dim hover:border-gold/50 hover:text-gold"
-            >
-              Limpar destaque
-            </Link>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {compareUserId && (
+                <Link
+                  href={rankingHref(selectedUserId, null, rankingFilter)}
+                  className="rounded-full border border-line px-3 py-1.5 text-[11px] font-semibold text-dim hover:border-gold/50 hover:text-gold"
+                >
+                  Limpar comparação
+                </Link>
+              )}
+              <Link
+                href={rankingHref(null, null, rankingFilter)}
+                className="rounded-full border border-line px-3 py-1.5 text-[11px] font-semibold text-dim hover:border-gold/50 hover:text-gold"
+              >
+                Limpar destaque
+              </Link>
+            </div>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
             {[
@@ -493,13 +902,246 @@ export default async function RankingPage({
           <p className="mt-3 text-[12px] text-dim">
             {selectedStats.played} jogo(s) pontuados · {selectedStats.bestStreak} de melhor sequência · {selectedRow.rarityPoints} pts de zebra
           </p>
+
+          <div className="mt-3 rounded-2xl border border-line bg-night/30 p-3">
+            <p className="text-sm font-semibold text-light">Forma recente</p>
+            <p className="mt-1 text-[11px] text-dim">últimos 12 jogos pontuados pelo histórico</p>
+            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+              {selectedRecentForm.map((item) => {
+                const match = matchById.get(item.matchId);
+                const tone = item.breakdown.exact
+                  ? "border-gold bg-gold/15 text-gold"
+                  : item.breakdown.total > 0
+                    ? "border-success/40 bg-success/10 text-success"
+                    : "border-danger/40 bg-danger/10 text-danger";
+                return (
+                  <div
+                    key={`form:${item.matchId}`}
+                    className={`min-w-18 rounded-xl border px-2 py-2 text-center ${tone}`}
+                  >
+                    <p className="font-num text-base font-bold">{item.breakdown.total}</p>
+                    <p className="truncate text-[10px]">
+                      {match ? `${match.homeTeam.slice(0, 3)}×${match.awayTeam.slice(0, 3)}` : "Jogo"}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {(badgesByUser.get(selectedUserId) ?? []).length > 0 && (
-            <p className="mt-1.5 text-[12px] text-gold">
-              {(badgesByUser.get(selectedUserId) ?? [])
-                .map((ub) => ub.badge.icon)
-                .join(" ")}
-            </p>
+            <div className="mt-3 rounded-2xl border border-line bg-night/30 p-3">
+              <p className="text-sm font-semibold text-light">Coleção desbloqueada</p>
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[18px] text-gold">
+                {(badgesByUser.get(selectedUserId) ?? [])
+                  .slice(0, 10)
+                  .map((ub) => (
+                    <span key={ub.badgeId} className="rounded-full border border-line bg-pitch px-2 py-1">
+                      {ub.badge.icon}
+                    </span>
+                  ))}
+              </div>
+            </div>
           )}
+
+          {compareUserId && compareRow && compareStats && (
+            <div className="mt-4 rounded-2xl border border-line bg-night/30 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-light">Comparar jogadores</p>
+                  <p className="text-[11px] text-dim">
+                    {selectedRow.name} versus {compareRow.name}
+                  </p>
+                </div>
+                <p className="text-[11px] text-dim">comparativo lado a lado</p>
+              </div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {[
+                  {
+                    name: selectedRow.name,
+                    row: selectedRow,
+                    stats: selectedStats,
+                    tier: selectedTier,
+                    progress: selectedProgress,
+                  },
+                  {
+                    name: compareRow.name,
+                    row: compareRow,
+                    stats: compareStats,
+                    tier: compareTier,
+                    progress: compareProgress,
+                  },
+                ].map((player) => (
+                  <div key={player.row.userId} className="rounded-xl border border-line bg-pitch px-3 py-2.5">
+                    <p className="font-semibold text-light">
+                      {player.tier?.icon} {player.name}
+                    </p>
+                    <p className="text-[11px] text-dim">
+                      {player.row.position}º · {player.row.total} pts · {player.stats.exacts} exatos
+                    </p>
+                    {player.progress.length > 0 && (
+                      <p className="mt-1 text-[11px] text-dim">
+                        {player.progress.map((step) => `${step.round}ª ${step.position}º`).join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 grid gap-3 xl:grid-cols-[1.15fr_0.85fr]">
+            <div className="rounded-2xl border border-line bg-night/30 p-3">
+              <p className="text-sm font-semibold text-light">Mapa de palpites</p>
+              <p className="mt-1 text-[11px] text-dim">até 4×4, agrupando 5+ no último quadrante</p>
+              <div className="mt-3 overflow-x-auto">
+                <div className="grid min-w-70 grid-cols-[auto_repeat(5,minmax(2.75rem,1fr))] gap-1 text-center text-[10px]">
+                  <span />
+                  {[0, 1, 2, 3, "4+"].map((away) => (
+                    <span key={`away:${away}`} className="text-dim">{away}</span>
+                  ))}
+                  {[0, 1, 2, 3, "4+"].flatMap((home) => [
+                    <span key={`home:${home}`} className="self-center text-dim">{home}</span>,
+                    ...[0, 1, 2, 3, 4].map((away) => {
+                      const count = selectedPredictionHeatmap.get(`${typeof home === "number" ? home : 4}-${away}`) ?? 0;
+                      return (
+                        <span
+                          key={`cell:${home}:${away}`}
+                          className={`rounded-lg border px-1 py-2 font-num ${
+                            count > 0
+                              ? count >= 3
+                                ? "border-gold/60 bg-gold/15 text-gold"
+                                : "border-line bg-pitch text-light"
+                              : "border-line/60 bg-night/20 text-dim"
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      );
+                    }),
+                  ])}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-line bg-night/30 p-3">
+              <p className="text-sm font-semibold text-light">Perfil público</p>
+              <p className="mt-1 text-[12px] text-dim">
+                {selectedStats.exacts >= 5
+                  ? "Reputação de cirurgião de placares."
+                  : selectedStats.bigZebraHits >= 2
+                    ? "Especialista em palpites ousados."
+                    : selectedStats.winners >= Math.max(1, Math.ceil(selectedStats.played * 0.7))
+                      ? "Consistência alta no 1X2."
+                      : "Jogador imprevisível, capaz de arrancadas rápidas."}
+              </p>
+              <p className="mt-2 text-[11px] text-dim">
+                Melhor sequência: {selectedStats.bestStreak} · Escudos guardados: {selectedStats.shields} · Próximo escudo em {selectedStats.gamesToNextShield} jogo(s)
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 lg:grid-cols-2">
+            {[
+              {
+                title: "Cravadas recentes",
+                tone: "text-success",
+                empty: "Nenhum placar exato ainda.",
+                items: selectedRecentExact,
+              },
+              {
+                title: "Errou tudo recentes",
+                tone: "text-danger",
+                empty: "Nenhum zero recente.",
+                items: selectedRecentMisses,
+              },
+            ].map((section) => (
+              <div
+                key={section.title}
+                className="rounded-2xl border border-line bg-night/35 p-3"
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <p className={`text-sm font-semibold ${section.tone}`}>
+                      {section.title}
+                    </p>
+                    <p className="text-[11px] text-dim">
+                      últimos {RECENT_MATCH_LIMIT} · arraste para ver mais
+                    </p>
+                  </div>
+                  <span className="font-num tabular text-sm text-light">
+                    {section.items.length}
+                  </span>
+                </div>
+
+                {section.items.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-[12px] text-dim">
+                    {section.empty}
+                  </p>
+                ) : (
+                  <div className="max-h-84 space-y-2 overflow-y-auto overscroll-contain pr-1">
+                    {section.items.map((item) => {
+                      const match = matchById.get(item.matchId);
+                      if (!match) return null;
+                      const result = scoringResultOf(match);
+                      if (!result) return null;
+
+                      return (
+                        <article
+                          key={`${section.title}:${item.matchId}`}
+                          className="rounded-xl border border-line bg-pitch px-3 py-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[12.5px] font-semibold text-light">
+                                {flag(match.homeTeam)} {match.homeTeam} × {match.awayTeam}{" "}
+                                {flag(match.awayTeam)}
+                              </p>
+                              <p className="text-[10.5px] text-dim">
+                                <LocalTime iso={match.kickoffAt.toISOString()} />
+                                {match.round !== null && ` · ${match.round}ª rodada`}
+                                {match.group && ` · grupo ${match.group}`}
+                              </p>
+                            </div>
+                            <span
+                              className={`font-num tabular text-sm font-bold ${
+                                item.breakdown.total > 0 ? "text-success" : "text-danger"
+                              }`}
+                            >
+                              {item.breakdown.total} pts
+                            </span>
+                          </div>
+
+                          <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+                            <div className="rounded-lg border border-line bg-night/40 px-2.5 py-2">
+                              <p className="tracking-wide text-dim uppercase">Palpite</p>
+                              <p className="font-num text-base font-bold text-light">
+                                {item.prediction.homeGoals}–{item.prediction.awayGoals}
+                              </p>
+                            </div>
+                            <div className="rounded-lg border border-line bg-night/40 px-2.5 py-2">
+                              <p className="tracking-wide text-dim uppercase">Oficial 90 min</p>
+                              <p className="font-num text-base font-bold text-light">
+                                {result.homeGoals}–{result.awayGoals}
+                              </p>
+                            </div>
+                          </div>
+
+                          <p className="mt-2 text-[11px] text-dim">
+                            {item.breakdown.exact
+                              ? "🎯 Cravou o placar"
+                              : item.shielded
+                                ? "🛡️ Zerou, mas um escudo segurou a sequência"
+                                : "💥 Errou tudo"}
+                          </p>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </section>
       )}
 
@@ -529,6 +1171,15 @@ export default async function RankingPage({
                 </p>
                 <p className="mb-1 text-[10px] text-dim">
                   {row.exacts} exatos · {row.winners} vencedores
+                </p>
+                <p className="mb-1 text-[10px] text-dim">
+                  {(badgesByUser.get(row.userId) ?? [])
+                    .slice(0, 2)
+                    .map((ub) => ub.badge.icon)
+                    .join(" ")}
+                  {(badgesByUser.get(row.userId)?.length ?? 0) > 2
+                    ? ` +${(badgesByUser.get(row.userId)?.length ?? 0) - 2}`
+                    : ""}
                 </p>
                 <div
                   className={`flex ${heights[idx]} flex-col items-center justify-center gap-0.5 rounded-t-xl border border-b-0 bg-gradient-to-b from-pitch-2 to-pitch ${MEDAL_STYLES[idx]} ${selectedUserId === row.userId ? "ring-1 ring-gold/60" : ""}`}
@@ -639,14 +1290,33 @@ export default async function RankingPage({
                     );
                   })()}{" "}
                   {(badgesByUser.get(row.userId) ?? [])
+                    .slice(0, 3)
                     .map((ub) => ub.badge.icon)
                     .join(" ")}
+                  {(badgesByUser.get(row.userId)?.length ?? 0) > 3 && (
+                    <span> +{(badgesByUser.get(row.userId)?.length ?? 0) - 3}</span>
+                  )}
                 </p>
+                {(roundProgressByUser.get(row.userId)?.length ?? 0) > 0 && (
+                  <p className="mt-0.5 text-[10px] text-dim">
+                    {(roundProgressByUser.get(row.userId) ?? [])
+                      .map((step) => `${step.round}ª ${step.position}º`)
+                      .join(" · ")}
+                  </p>
+                )}
               </div>
               <span className="font-num tabular text-lg font-bold text-light">
                 {row.total}
               </span>
             </Link>
+            {selectedUserId && row.userId !== selectedUserId && (
+              <Link
+                href={rankingHref(selectedUserId, row.userId, rankingFilter)}
+                className="shrink-0 rounded-full border border-line px-2.5 py-1 text-[10px] font-semibold text-dim hover:border-gold/50 hover:text-gold"
+              >
+                comparar
+              </Link>
+            )}
           </li>
         ))}
       </ol>
