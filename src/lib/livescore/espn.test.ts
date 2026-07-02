@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildGroupStageMatches } from "@/lib/wc2026";
 
 import {
+  deriveRegulationScore,
   ESPN_TEAM_ABBR,
   findSnapshotForMatch,
   parseScoreboard,
@@ -181,6 +182,66 @@ describe("parseScoreboard", () => {
         player: "Sphephelo Sithole",
       },
     ]);
+  });
+
+  it("deriva o placar dos 90 minutos quando houve gol na prorrogação", () => {
+    const regulation = deriveRegulationScore({
+      espnId: "et-1",
+      kickoff: new Date("2026-06-28T19:00:00Z"),
+      state: "post",
+      statusName: "STATUS_FINAL",
+      displayClock: "120'",
+      home: { abbreviation: "BRA", score: 2, winner: true },
+      away: { abbreviation: "ARG", score: 1, winner: false },
+      events: [
+        {
+          type: "GOAL",
+          side: "HOME",
+          minute: "41'",
+          clockSeconds: 2460,
+          player: "Casa 1",
+        },
+        {
+          type: "GOAL",
+          side: "AWAY",
+          minute: "90'+3'",
+          clockSeconds: 5580,
+          player: "Fora 1",
+        },
+        {
+          type: "GOAL",
+          side: "HOME",
+          minute: "105'",
+          clockSeconds: 6300,
+          player: "Casa ET",
+        },
+      ],
+    });
+
+    expect(regulation).toEqual({ homeGoals: 1, awayGoals: 1 });
+  });
+
+  it("não inventa placar regulamentar se a timeline vier incompleta", () => {
+    const regulation = deriveRegulationScore({
+      espnId: "et-2",
+      kickoff: new Date("2026-06-28T19:00:00Z"),
+      state: "post",
+      statusName: "STATUS_FINAL",
+      displayClock: "120'",
+      home: { abbreviation: "BRA", score: 2, winner: true },
+      away: { abbreviation: "ARG", score: 1, winner: false },
+      events: [
+        {
+          type: "GOAL",
+          side: "HOME",
+          minute: "41'",
+          clockSeconds: 2460,
+          player: "Casa 1",
+        },
+      ],
+    });
+
+    expect(regulation).toBeNull();
   });
 
   it("payload irreconhecível vira lista vazia, nunca exceção", () => {

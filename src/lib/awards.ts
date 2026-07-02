@@ -3,6 +3,7 @@ import {
   type ScoreInput,
   type ThreeWayProbability,
 } from "@/lib/scoring";
+import { scoringResultOf } from "@/lib/match-result";
 
 /**
  * Prêmios da rodada ("Oscars") — PLANO Fase 2. Gerados automaticamente
@@ -14,6 +15,8 @@ export interface AwardMatch {
   id: string;
   homeScore: number;
   awayScore: number;
+  regulationHomeScore?: number | null;
+  regulationAwayScore?: number | null;
   probabilities?: ThreeWayProbability | null;
 }
 
@@ -119,9 +122,11 @@ export function computeRoundAwards(
     };
     for (const p of mine) {
       const m = matchById.get(p.matchId)!;
+      const result = scoringResultOf(m);
+      if (!result) continue;
       const s = scorePrediction(
         p,
-        { homeGoals: m.homeScore, awayGoals: m.awayScore },
+        result,
         m.probabilities,
         { double: p.isDouble },
       );

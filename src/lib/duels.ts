@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { hasScoringResult, scoringResultOf } from "@/lib/match-result";
 import { computeStandings } from "@/lib/ranking";
 
 /**
@@ -123,17 +124,23 @@ export async function ensureDuels(now = new Date()): Promise<void> {
 
   // Classificação geral no momento do congelamento define os confrontos.
   const finished = matches.filter(
-    (m) =>
-      m.status === "FINISHED" && m.homeScore !== null && m.awayScore !== null,
+    (m) => m.status === "FINISHED" && hasScoringResult(m),
   );
   const predictions = await db.prediction.findMany();
-  const rankingMatches = finished.map((m) => ({
-    id: m.id,
-    round: m.round,
-    homeScore: m.homeScore!,
-    awayScore: m.awayScore!,
-    probabilities: m.difficulty,
-  }));
+  const rankingMatches = finished.flatMap((m) => {
+    const result = scoringResultOf(m);
+    return result
+      ? [{
+          id: m.id,
+          round: m.round,
+          homeScore: m.homeScore!,
+          awayScore: m.awayScore!,
+          regulationHomeScore: result.homeGoals,
+          regulationAwayScore: result.awayGoals,
+          probabilities: m.difficulty,
+        }]
+      : [];
+  });
 
   const data = pending.flatMap(({ round, group }) => {
     const standings = computeStandings(

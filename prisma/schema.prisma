@@ -136,6 +136,11 @@ model Match {
   status     MatchStatus     @default(SCHEDULED)
   homeScore  Int?
   awayScore  Int?
+  /// Placar que vale no bolão (tempo regulamentar + acréscimos).
+  /// No mata-mata, a prorrogação/pênaltis decidem o classificado, mas NÃO
+  /// alteram a pontuação dos palpites.
+  regulationHomeScore Int?
+  regulationAwayScore Int?
   /// Mata-mata: lado que avançou quando o jogo empatou (pênaltis). O placar
   /// sozinho não revela o classificado; alimenta o auto-avanço do chaveamento.
   advancedSide MatchSide?

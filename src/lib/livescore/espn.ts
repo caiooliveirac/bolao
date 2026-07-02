@@ -160,6 +160,52 @@ export interface LiveSnapshot {
   events: LiveEvent[];
 }
 
+const GOAL_TYPES = new Set<LiveEventType>(["GOAL", "OWN_GOAL", "PENALTY_GOAL"]);
+
+function minuteBase(minute: string): number | null {
+  const match = minute.trim().match(/^(\d+)/);
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isInteger(value) ? value : null;
+}
+
+function isRegulationMinute(minute: string): boolean {
+  const base = minuteBase(minute);
+  return base !== null && base <= 90;
+}
+
+/**
+ * Deriva o placar ao fim do tempo regulamentar a partir da timeline.
+ * Só devolve valor quando a soma de gols dos eventos bate com o placar
+ * atual/final da fonte; se a timeline vier incompleta, o chamador faz fallback.
+ */
+export function deriveRegulationScore(
+  snapshot: LiveSnapshot,
+): { homeGoals: number; awayGoals: number } | null {
+  if (snapshot.home.score == null || snapshot.away.score == null) return null;
+
+  const goalEvents = snapshot.events.filter((event) => GOAL_TYPES.has(event.type));
+  const totalGoals = { homeGoals: 0, awayGoals: 0 };
+  const regulationGoals = { homeGoals: 0, awayGoals: 0 };
+
+  for (const event of goalEvents) {
+    const target = event.side === "HOME" ? "homeGoals" : "awayGoals";
+    totalGoals[target] += 1;
+    if (isRegulationMinute(event.minute)) {
+      regulationGoals[target] += 1;
+    }
+  }
+
+  if (
+    totalGoals.homeGoals !== snapshot.home.score ||
+    totalGoals.awayGoals !== snapshot.away.score
+  ) {
+    return null;
+  }
+
+  return regulationGoals;
+}
+
 function eventTypeOf(d: z.infer<typeof detailSchema>): LiveEventType | null {
   if (d.shootout) return null; // disputa de pênaltis não entra na timeline
   if (d.scoringPlay) {

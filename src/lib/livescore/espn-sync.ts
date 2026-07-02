@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 
 import {
   ESPN_SCOREBOARD_URL,
+  deriveRegulationScore,
   findSnapshotForMatch,
   parseScoreboard,
 } from "./espn";
@@ -71,6 +72,7 @@ export async function syncLiveScores(
     if (homeScore == null || awayScore == null) continue;
 
     const isFinal = snapshot.state === "post";
+    const regulation = isFinal ? deriveRegulationScore(snapshot) : null;
     // Mata-mata empatado: o classificado vem do flag da fonte (pênaltis),
     // já reorientado pro nosso mando. Só importa no empate; senão, null.
     const homeWon = flipped ? snapshot.away.winner : snapshot.home.winner;
@@ -101,6 +103,16 @@ export async function syncLiveScores(
           data: {
             homeScore,
             awayScore,
+            regulationHomeScore: isFinal
+              ? (flipped
+                  ? (regulation?.awayGoals ?? awayScore)
+                  : (regulation?.homeGoals ?? homeScore))
+              : null,
+            regulationAwayScore: isFinal
+              ? (flipped
+                  ? (regulation?.homeGoals ?? homeScore)
+                  : (regulation?.awayGoals ?? awayScore))
+              : null,
             advancedSide,
             status: isFinal ? "FINISHED" : "LIVE",
             espnId: snapshot.espnId,

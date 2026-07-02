@@ -29,6 +29,8 @@ export async function setResultAction(input: {
   matchId: string;
   homeScore: number;
   awayScore: number;
+  regulationHomeScore?: number;
+  regulationAwayScore?: number;
   partial?: boolean;
 }): Promise<AdminActionResult> {
   const session = await requireAdmin();
@@ -38,7 +40,14 @@ export async function setResultAction(input: {
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Resultado inválido" };
   }
-  const { matchId, homeScore, awayScore, partial } = parsed.data;
+  const {
+    matchId,
+    homeScore,
+    awayScore,
+    regulationHomeScore,
+    regulationAwayScore,
+    partial,
+  } = parsed.data;
 
   const match = await db.match.findUnique({ where: { id: matchId } });
   if (!match) return { error: "Jogo não encontrado." };
@@ -48,7 +57,17 @@ export async function setResultAction(input: {
 
   await db.match.update({
     where: { id: matchId },
-    data: { homeScore, awayScore, status: partial ? "LIVE" : "FINISHED" },
+    data: {
+      homeScore,
+      awayScore,
+      regulationHomeScore: partial
+        ? null
+        : (regulationHomeScore ?? homeScore),
+      regulationAwayScore: partial
+        ? null
+        : (regulationAwayScore ?? awayScore),
+      status: partial ? "LIVE" : "FINISHED",
+    },
   });
 
   revalidateAll();

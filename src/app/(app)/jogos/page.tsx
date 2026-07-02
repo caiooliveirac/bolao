@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { difficultyLabel } from "@/lib/difficulty/presets";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { liveStatusLabel } from "@/lib/livescore/labels";
+import { scoringResultOf } from "@/lib/match-result";
 import { isMatchLocked } from "@/lib/matches";
 import { lambdasFromThreeWay } from "@/lib/probability";
 import {
@@ -89,11 +90,8 @@ export default async function JogosPage() {
 
   const views: MatchView[] = matches.map((m) => {
     const locked = isMatchLocked(m, now);
-    const finished =
-      m.status === "FINISHED" && m.homeScore !== null && m.awayScore !== null;
-    const result = finished
-      ? { homeGoals: m.homeScore!, awayGoals: m.awayScore! }
-      : null;
+    const finished = m.status === "FINISHED";
+    const result = finished ? scoringResultOf(m) : null;
     const myPred = mine.get(m.id) ?? null;
 
     const myScore =

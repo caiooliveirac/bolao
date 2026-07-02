@@ -3,6 +3,7 @@ import {
   type ScoreInput,
   type ThreeWayProbability,
 } from "@/lib/scoring";
+import { scoringResultOf } from "@/lib/match-result";
 
 /**
  * Consenso do grupo (PLANO Fase 7) — jogador virtual que palpita a mediana
@@ -19,6 +20,8 @@ export interface ConsensusMatch {
   round: number | null;
   homeScore: number;
   awayScore: number;
+  regulationHomeScore?: number | null;
+  regulationAwayScore?: number | null;
   probabilities?: ThreeWayProbability | null;
 }
 
@@ -71,10 +74,12 @@ export function computeConsensus(
     if (round !== undefined && match.round !== round) continue;
     const guess = consensusPrediction(byMatch.get(match.id) ?? []);
     if (!guess) continue;
+    const result = scoringResultOf(match);
+    if (!result) continue;
 
     const s = scorePrediction(
       guess,
-      { homeGoals: match.homeScore, awayGoals: match.awayScore },
+      result,
       match.probabilities,
     );
     row.played += 1;

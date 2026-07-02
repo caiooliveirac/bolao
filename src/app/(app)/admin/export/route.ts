@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { scoringResultOf } from "@/lib/match-result";
 import { scorePrediction } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
@@ -26,15 +27,8 @@ export async function GET() {
   const lines = ["nome,email,jogo,grupo,rodada,palpite,resultado,pontos"];
   for (const p of predictions) {
     const m = p.match;
-    const finished =
-      m.status === "FINISHED" && m.homeScore !== null && m.awayScore !== null;
-    const score = finished
-      ? scorePrediction(
-          p,
-          { homeGoals: m.homeScore!, awayGoals: m.awayScore! },
-          m.difficulty,
-        ).total
-      : "";
+    const result = m.status === "FINISHED" ? scoringResultOf(m) : null;
+    const score = result ? scorePrediction(p, result, m.difficulty).total : "";
     lines.push(
       [
         esc(p.user.name),
@@ -43,7 +37,7 @@ export async function GET() {
         m.group ?? "",
         m.round?.toString() ?? "",
         `${p.homeGoals}x${p.awayGoals}`,
-        finished ? `${m.homeScore}x${m.awayScore}` : "",
+        result ? `${result.homeGoals}x${result.awayGoals}` : "",
         String(score),
       ].join(","),
     );

@@ -13,6 +13,8 @@ export interface AdminMatchView {
   status: "SCHEDULED" | "LIVE" | "FINISHED";
   homeScore: number | null;
   awayScore: number | null;
+  regulationHomeScore: number | null;
+  regulationAwayScore: number | null;
   predictionsCount: number;
 }
 
@@ -20,6 +22,12 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
   const [editing, setEditing] = useState(false);
   const [home, setHome] = useState(match.homeScore ?? 0);
   const [away, setAway] = useState(match.awayScore ?? 0);
+  const [regulationHome, setRegulationHome] = useState(
+    match.regulationHomeScore ?? match.homeScore ?? 0,
+  );
+  const [regulationAway, setRegulationAway] = useState(
+    match.regulationAwayScore ?? match.awayScore ?? 0,
+  );
   // Opt-in explícito: parcial nunca vem ligado por default — confundir
   // parcial com final já travou o ranking inteiro uma vez.
   const [partial, setPartial] = useState(false);
@@ -33,6 +41,8 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
         matchId: match.id,
         homeScore: home,
         awayScore: away,
+        regulationHomeScore: partial ? undefined : regulationHome,
+        regulationAwayScore: partial ? undefined : regulationAway,
         partial,
       });
       if (result.error) setError(result.error);
@@ -59,6 +69,16 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
           <p className="text-[11.5px] text-dim">
             <LocalTime iso={match.kickoffISO} /> ·{" "}
             {match.predictionsCount} palpite(s)
+            {match.status === "FINISHED" &&
+              match.regulationHomeScore !== null &&
+              match.regulationAwayScore !== null &&
+              (match.regulationHomeScore !== match.homeScore ||
+                match.regulationAwayScore !== match.awayScore) && (
+                <span>
+                  {" "}
+                  · bolão {match.regulationHomeScore}–{match.regulationAwayScore}
+                </span>
+              )}
           </p>
         </div>
         <button
@@ -91,6 +111,26 @@ export function ResultForm({ match }: { match: AdminMatchView }) {
                   : "Encerrar e pontuar"}
             </button>
           </div>
+          {!partial && (
+            <div className="space-y-1">
+              <p className="text-center text-[11px] font-semibold tracking-wide text-dim uppercase">
+                Placar que vale no bolão (90 min + acréscimos)
+              </p>
+              <div className="flex items-center justify-center gap-4">
+                <Stepper
+                  value={regulationHome}
+                  onChange={setRegulationHome}
+                  label="90 min do mandante"
+                />
+                <span className="font-num text-xl text-dim">×</span>
+                <Stepper
+                  value={regulationAway}
+                  onChange={setRegulationAway}
+                  label="90 min do visitante"
+                />
+              </div>
+            </div>
+          )}
           <label className="flex items-center justify-center gap-2 text-[12px] text-dim">
             <input
               type="checkbox"

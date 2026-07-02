@@ -3,6 +3,7 @@ import {
   type ScoreInput,
   type ThreeWayProbability,
 } from "@/lib/scoring";
+import { scoringResultOf } from "@/lib/match-result";
 
 /**
  * Ranking recalculável (SPEC §4): nada de pontos persistidos — esta função
@@ -14,6 +15,8 @@ export interface RankingMatch {
   round: number | null;
   homeScore: number;
   awayScore: number;
+  regulationHomeScore?: number | null;
+  regulationAwayScore?: number | null;
   /** Probabilidades do snapshot travado, se existir (Fase 4). */
   probabilities?: ThreeWayProbability | null;
 }
@@ -75,10 +78,12 @@ export function computeStandings(
     const match = matches.get(p.matchId);
     const row = rows.get(p.userId);
     if (!match || !row) continue;
+    const result = scoringResultOf(match);
+    if (!result) continue;
 
     const s = scorePrediction(
       p,
-      { homeGoals: match.homeScore, awayGoals: match.awayScore },
+      result,
       match.probabilities,
       { double: p.isDouble },
     );

@@ -78,6 +78,8 @@ export default async function AdminPage() {
     status: m.status,
     homeScore: m.homeScore,
     awayScore: m.awayScore,
+    regulationHomeScore: m.regulationHomeScore,
+    regulationAwayScore: m.regulationAwayScore,
     predictionsCount: m._count.predictions,
   }));
 

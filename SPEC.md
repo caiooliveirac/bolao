@@ -76,6 +76,8 @@ function getRarityBonus(p: number) {
 
 Sem snapshot disponível → bônus de zebra = 0 (nunca bloquear pontuação por falta de dificuldade). Escrever testes de tabela cobrindo: exato, vencedor+saldo, só vencedor, erro total com proximidade, zebra acertada, zebra errada, jogo sem snapshot.
 
+No mata-mata, a pontuação do bolão usa o placar ao fim do tempo regulamentar (+ acréscimos). Prorrogação e disputa por pênaltis definem apenas quem avança no chaveamento.
+
 ## 5. Camada de dificuldade — providers plugáveis
 
 Implementar como interface única em `src/lib/difficulty/`:

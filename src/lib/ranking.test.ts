@@ -42,6 +42,30 @@ const predictions: RankingPrediction[] = [
 ];
 
 describe("computeStandings", () => {
+  it("prefere o placar dos 90 minutos quando disponível", () => {
+    const rows = computeStandings(
+      [{ id: "ana", name: "Ana" }],
+      [
+        {
+          id: "mata-1",
+          round: null,
+          homeScore: 2,
+          awayScore: 1,
+          regulationHomeScore: 1,
+          regulationAwayScore: 1,
+        },
+      ],
+      [{ userId: "ana", matchId: "mata-1", homeGoals: 1, awayGoals: 1 }],
+    );
+
+    expect(rows[0]).toMatchObject({
+      total: 10,
+      exacts: 1,
+      winners: 1,
+      played: 1,
+    });
+  });
+
   it("ordena por total, conta exatos/vencedores e posiciona", () => {
     const [primeiro, segundo, terceiro] = computeStandings(
       users,

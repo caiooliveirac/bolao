@@ -20,6 +20,7 @@ import {
   type SocialBadgeInput,
   type UserStats,
 } from "@/lib/gamification";
+import { hasScoringResult, scoringResultOf } from "@/lib/match-result";
 import {
   computeStandings,
   roundChampions,
@@ -86,17 +87,21 @@ export async function getUserGameContext(
     ]);
 
   const finished = allMatches.filter(
-    (m) =>
-      m.status === "FINISHED" && m.homeScore !== null && m.awayScore !== null,
+    (m) => m.status === "FINISHED" && hasScoringResult(m),
   );
 
-  const finishedInputs = finished.map((m) => ({
-    id: m.id,
-    kickoffAt: m.kickoffAt,
-    homeScore: m.homeScore!,
-    awayScore: m.awayScore!,
-    probabilities: m.difficulty,
-  }));
+  const finishedInputs = finished.flatMap((m) => {
+    const result = scoringResultOf(m);
+    return result
+      ? [{
+          id: m.id,
+          kickoffAt: m.kickoffAt,
+          homeScore: result.homeGoals,
+          awayScore: result.awayGoals,
+          probabilities: m.difficulty,
+        }]
+      : [];
+  });
 
   const stats = computeUserStats(
     finishedInputs,
@@ -114,13 +119,20 @@ export async function getUserGameContext(
     ),
   );
 
-  const rankingMatches = finished.map((m) => ({
-    id: m.id,
-    round: m.round,
-    homeScore: m.homeScore!,
-    awayScore: m.awayScore!,
-    probabilities: m.difficulty,
-  }));
+  const rankingMatches = finished.flatMap((m) => {
+    const result = scoringResultOf(m);
+    return result
+      ? [{
+          id: m.id,
+          round: m.round,
+          homeScore: m.homeScore!,
+          awayScore: m.awayScore!,
+          regulationHomeScore: result.homeGoals,
+          regulationAwayScore: result.awayGoals,
+          probabilities: m.difficulty,
+        }]
+      : [];
+  });
 
   const bonuses = computeRoundBonuses(
     users.map((u) => u.id),
@@ -131,6 +143,8 @@ export async function getUserGameContext(
       finished: m.status === "FINISHED",
       homeScore: m.homeScore,
       awayScore: m.awayScore,
+      regulationHomeScore: m.regulationHomeScore,
+      regulationAwayScore: m.regulationAwayScore,
       probabilities: m.difficulty,
     })),
     predictions,

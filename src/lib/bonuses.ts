@@ -4,6 +4,7 @@ import {
   type ScoreInput,
   type ThreeWayProbability,
 } from "@/lib/scoring";
+import { hasScoringResult, scoringResultOf } from "@/lib/match-result";
 
 /**
  * Bônus de rodada — Missão e Early bird (PLANO-GAMIFICACAO Fases 6/7).
@@ -69,6 +70,8 @@ export interface BonusMatch {
   finished: boolean;
   homeScore: number | null;
   awayScore: number | null;
+  regulationHomeScore?: number | null;
+  regulationAwayScore?: number | null;
   probabilities?: ThreeWayProbability | null;
 }
 
@@ -111,7 +114,7 @@ export function computeRoundBonuses(
 
   for (const [round, roundMatches] of [...byRound].sort(([a], [b]) => a - b)) {
     const complete = roundMatches.every(
-      (m) => m.finished && m.homeScore !== null && m.awayScore !== null,
+      (m) => m.finished && hasScoringResult(m),
     );
     if (!complete) continue;
 
@@ -125,9 +128,11 @@ export function computeRoundBonuses(
 
       const breakdowns = mine.map((p) => {
         const m = matchById.get(p.matchId)!;
+        const result = scoringResultOf(m);
+        if (!result) throw new Error(`Rodada ${round} sem placar pontuável em ${m.id}`);
         return scorePrediction(
           p,
-          { homeGoals: m.homeScore!, awayGoals: m.awayScore! },
+          result,
           m.probabilities,
           { double: p.isDouble },
         );

@@ -19,7 +19,9 @@ import { db } from "@/lib/db";
 import { liveStatusLabel } from "@/lib/livescore/labels";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { ensureDuels, resolveDuel } from "@/lib/duels";
+import { computeUserStats } from "@/lib/gamification";
 import { computeStandings, standingsDelta } from "@/lib/ranking";
+import { hasScoringResult, scoringResultOf } from "@/lib/match-result";
 import { assignTiers } from "@/lib/tiers";
 import {
   betMultiplier,
@@ -42,10 +44,10 @@ const MEDAL_STYLES = [
 export default async function RankingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ rodada?: string }>;
+  searchParams: Promise<{ rodada?: string; jogador?: string }>;
 }) {
   const session = await auth();
-  const { rodada } = await searchParams;
+  const { rodada, jogador } = await searchParams;
   const round = ["1", "2", "3"].includes(rodada ?? "")
     ? Number(rodada)
     : undefined;
@@ -85,19 +87,38 @@ export default async function RankingPage({
     ]);
 
   const badgesByUser = Map.groupBy(userBadges, (ub) => ub.userId);
+  const nameOf = new Map(users.map((u) => [u.id, u.name]));
 
   const finished = allMatches.filter(
-    (m) =>
-      m.status === "FINISHED" && m.homeScore !== null && m.awayScore !== null,
+    (m) => m.status === "FINISHED" && hasScoringResult(m),
   );
 
-  const rankingMatches = finished.map((m) => ({
-    id: m.id,
-    round: m.round,
-    homeScore: m.homeScore!,
-    awayScore: m.awayScore!,
-    probabilities: m.difficulty,
-  }));
+  const rankingMatches = finished.flatMap((m) => {
+    const result = scoringResultOf(m);
+    return result
+      ? [{
+          id: m.id,
+          round: m.round,
+          homeScore: m.homeScore!,
+          awayScore: m.awayScore!,
+          regulationHomeScore: result.homeGoals,
+          regulationAwayScore: result.awayGoals,
+          probabilities: m.difficulty,
+        }]
+      : [];
+  });
+  const finishedInputs = finished.flatMap((m) => {
+    const result = scoringResultOf(m);
+    return result
+      ? [{
+          id: m.id,
+          kickoffAt: m.kickoffAt,
+          homeScore: result.homeGoals,
+          awayScore: result.awayGoals,
+          probabilities: m.difficulty,
+        }]
+      : [];
+  });
 
   // Bônus de rodada (missão/early bird) — só de rodadas completas.
   const bonuses = computeRoundBonuses(
@@ -109,6 +130,8 @@ export default async function RankingPage({
       finished: m.status === "FINISHED",
       homeScore: m.homeScore,
       awayScore: m.awayScore,
+      regulationHomeScore: m.regulationHomeScore,
+      regulationAwayScore: m.regulationAwayScore,
       probabilities: m.difficulty,
     })),
     predictions,
@@ -235,6 +258,38 @@ export default async function RankingPage({
 
   const podium = standings.filter((r) => r.played > 0).slice(0, 3);
   const rest = standings.filter((r) => !podium.includes(r));
+  const selectedUserId = users.some((u) => u.id === jogador) ? jogador! : null;
+  const selectedRow = selectedUserId
+    ? standings.find((r) => r.userId === selectedUserId) ?? null
+    : null;
+  const selectedTier = selectedUserId
+    ? tierByUser.get(selectedUserId) ?? null
+    : null;
+  const selectedStats = selectedUserId
+    ? computeUserStats(
+        finishedInputs,
+        new Map(
+          predictions
+            .filter((p) => p.userId === selectedUserId)
+            .map((p) => [
+              p.matchId,
+              {
+                homeGoals: p.homeGoals,
+                awayGoals: p.awayGoals,
+                isDouble: p.isDouble,
+              },
+            ]),
+        ),
+      )
+    : null;
+
+  const rankingHref = (userId?: string | null) => {
+    const params = new URLSearchParams();
+    if (round !== undefined) params.set("rodada", String(round));
+    if (userId) params.set("jogador", userId);
+    const query = params.toString();
+    return query ? `/ranking?${query}` : "/ranking";
+  };
 
   // Consenso do grupo: mediana dos palpites dos usuários visíveis. Régua,
   // não competidor — fora do pódio, dos elos e dos bônus.
@@ -305,18 +360,25 @@ export default async function RankingPage({
   const roundComplete =
     roundMatches.length > 0 &&
     roundMatches.every(
-      (m) => m.status === "FINISHED" && m.homeScore !== null && m.awayScore !== null,
+      (m) => m.status === "FINISHED" && hasScoringResult(m),
     );
 
   const roundAwards = roundComplete
     ? computeRoundAwards(
         users,
-        roundMatches.map((m) => ({
-          id: m.id,
-          homeScore: m.homeScore!,
-          awayScore: m.awayScore!,
-          probabilities: m.difficulty,
-        })),
+        roundMatches.flatMap((m) => {
+          const result = scoringResultOf(m);
+          return result
+            ? [{
+                id: m.id,
+                homeScore: m.homeScore!,
+                awayScore: m.awayScore!,
+                regulationHomeScore: result.homeGoals,
+                regulationAwayScore: result.awayGoals,
+                probabilities: m.difficulty,
+              }]
+            : [];
+        }),
         predictions.filter((p) => visibleIds.has(p.userId)),
       )
     : [];
@@ -333,7 +395,6 @@ export default async function RankingPage({
           orderBy: { id: "asc" },
         })
       : [];
-  const nameOf = new Map(users.map((u) => [u.id, u.name]));
   const totalsByUser = new Map(standings.map((s) => [s.userId, s.total]));
   const duelItems: DuelListItem[] = duelRows.map((d) => ({
     ...resolveDuel(d, totalsByUser, roundComplete),
@@ -387,6 +448,61 @@ export default async function RankingPage({
         </nav>
       </div>
 
+      {selectedUserId && selectedRow && selectedStats && (
+        <section className="rounded-2xl border border-gold/40 bg-gradient-to-br from-pitch-2 to-night p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] tracking-wide text-dim uppercase">
+                Destaque do ranking
+              </p>
+              <h2 className="text-lg font-bold text-light">
+                {selectedTier?.icon} {selectedRow.name}
+              </h2>
+              <p className="text-[12px] text-dim">
+                {selectedRow.position}º lugar · {selectedRow.total} pts ·{" "}
+                {selectedTier?.name ?? "Sem elo"}
+              </p>
+            </div>
+            <Link
+              href={rankingHref(null)}
+              className="rounded-full border border-line px-3 py-1.5 text-[11px] font-semibold text-dim hover:border-gold/50 hover:text-gold"
+            >
+              Limpar destaque
+            </Link>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+            {[
+              ["Exatos", selectedStats.exacts],
+              ["Vencedores", selectedStats.winners],
+              ["Sequência", selectedStats.currentStreak],
+              ["Zebras fortes", selectedStats.bigZebraHits],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="rounded-xl border border-line bg-night/40 px-3 py-2"
+              >
+                <p className="font-num tabular text-xl font-bold text-light">
+                  {value}
+                </p>
+                <p className="text-[10.5px] tracking-wide text-dim uppercase">
+                  {label}
+                </p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-[12px] text-dim">
+            {selectedStats.played} jogo(s) pontuados · {selectedStats.bestStreak} de melhor sequência · {selectedRow.rarityPoints} pts de zebra
+          </p>
+          {(badgesByUser.get(selectedUserId) ?? []).length > 0 && (
+            <p className="mt-1.5 text-[12px] text-gold">
+              {(badgesByUser.get(selectedUserId) ?? [])
+                .map((ub) => ub.badge.icon)
+                .join(" ")}
+            </p>
+          )}
+        </section>
+      )}
+
       {liveBoard && (
         <LiveBoard matches={liveBoard.matches} moves={liveBoard.moves} />
       )}
@@ -398,17 +514,24 @@ export default async function RankingPage({
             if (!row) return null;
             const heights = ["h-28", "h-21", "h-16"];
             return (
-              <div key={row.userId} className="w-26 text-center">
+              <Link
+                key={row.userId}
+                href={rankingHref(row.userId)}
+                className={`w-26 text-center ${selectedUserId === row.userId ? "scale-[1.02]" : "hover:opacity-90"}`}
+              >
                 <p
-                  className={`mb-1.5 truncate text-[12.5px] font-semibold ${
+                  className={`mb-1 truncate text-[12.5px] font-semibold ${
                     row.userId === session?.user.id ? "text-gold" : "text-light"
                   }`}
                 >
                   {tierByUser.get(row.userId)?.icon} {row.name}{" "}
                   {movement(row.userId)}
                 </p>
+                <p className="mb-1 text-[10px] text-dim">
+                  {row.exacts} exatos · {row.winners} vencedores
+                </p>
                 <div
-                  className={`flex ${heights[idx]} flex-col items-center justify-center gap-0.5 rounded-t-xl border border-b-0 bg-gradient-to-b from-pitch-2 to-pitch ${MEDAL_STYLES[idx]}`}
+                  className={`flex ${heights[idx]} flex-col items-center justify-center gap-0.5 rounded-t-xl border border-b-0 bg-gradient-to-b from-pitch-2 to-pitch ${MEDAL_STYLES[idx]} ${selectedUserId === row.userId ? "ring-1 ring-gold/60" : ""}`}
                 >
                   <span className="font-num tabular text-2xl font-bold">
                     {row.total}
@@ -417,7 +540,7 @@ export default async function RankingPage({
                     {row.position}º lugar
                   </span>
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>
@@ -474,49 +597,56 @@ export default async function RankingPage({
           <li
             key={row.userId}
             className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 ${
-              row.userId === session?.user.id
+              row.userId === selectedUserId
+                ? "border-gold bg-gold/10"
+                : row.userId === session?.user.id
                 ? "border-gold/50 bg-gold/10"
                 : "border-line bg-pitch"
             }`}
           >
-            <span className="font-num tabular w-7 text-sm text-dim">
-              {row.position}º
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-light">
-                {row.name} {movement(row.userId)}
-              </p>
-              <p className="text-[11.5px] text-dim">
-                {(() => {
-                  const tier = tierByUser.get(row.userId);
-                  return tier ? (
-                    <span style={{ color: tier.color }}>
-                      {tier.icon} {tier.name}
-                    </span>
-                  ) : (
-                    <span>— sem elo</span>
-                  );
-                })()}{" "}
-                · {row.exacts} exatos · {row.winners} vencedores{" "}
-                {(() => {
-                  const b = roundBonusByUser?.get(row.userId);
-                  if (!b) return null;
-                  return (
-                    <span className="text-gold">
-                      {b.missionDone &&
-                        ` ${b.mission.icon} missão +${MISSION_POINTS}`}
-                      {b.earlyBird && ` 🐦 early +${EARLY_BIRD_POINTS}`}
-                    </span>
-                  );
-                })()}{" "}
-                {(badgesByUser.get(row.userId) ?? [])
-                  .map((ub) => ub.badge.icon)
-                  .join(" ")}
-              </p>
-            </div>
-            <span className="font-num tabular text-lg font-bold text-light">
-              {row.total}
-            </span>
+            <Link
+              href={rankingHref(row.userId)}
+              className="flex min-w-0 flex-1 items-center gap-3"
+            >
+              <span className="font-num tabular w-7 text-sm text-dim">
+                {row.position}º
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-light">
+                  {row.name} {movement(row.userId)}
+                </p>
+                <p className="text-[11.5px] text-dim">
+                  {(() => {
+                    const tier = tierByUser.get(row.userId);
+                    return tier ? (
+                      <span style={{ color: tier.color }}>
+                        {tier.icon} {tier.name}
+                      </span>
+                    ) : (
+                      <span>— sem elo</span>
+                    );
+                  })()}{" "}
+                  · {row.exacts} exatos · {row.winners} vencedores{" "}
+                  {(() => {
+                    const b = roundBonusByUser?.get(row.userId);
+                    if (!b) return null;
+                    return (
+                      <span className="text-gold">
+                        {b.missionDone &&
+                          ` ${b.mission.icon} missão +${MISSION_POINTS}`}
+                        {b.earlyBird && ` 🐦 early +${EARLY_BIRD_POINTS}`}
+                      </span>
+                    );
+                  })()}{" "}
+                  {(badgesByUser.get(row.userId) ?? [])
+                    .map((ub) => ub.badge.icon)
+                    .join(" ")}
+                </p>
+              </div>
+              <span className="font-num tabular text-lg font-bold text-light">
+                {row.total}
+              </span>
+            </Link>
           </li>
         ))}
       </ol>
