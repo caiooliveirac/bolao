@@ -68,8 +68,12 @@ GitHub. Push em `main` com gate verde dispara o deploy no runner self-hosted
 da EC2 — habilitado pela var de repositório `DEPLOY_ENABLED=1` (Fase 6).
 O fluxo de trabalho é o mesmo dos projetos irmãos (plantoes,
 Transportes-samu): o runner é a própria máquina de produção e executa
-`scripts/deploy-production.sh` (pull → install → migrate → seed → build →
-pm2 reload → health check).
+`scripts/deploy-production.sh` (pull → install condicional → migrate →
+seed → aplicar artefato de build → pm2 reload → health check). O
+`next build` roda no runner do GitHub, que publica o `.next` como
+artefato; a EC2 só o baixa e faz a troca atômica — o build local no host
+(pico ~2GB de heap, causa de OOM na máquina compartilhada) ficou apenas
+como fallback de emergência.
 
 ## Estado do projeto
 

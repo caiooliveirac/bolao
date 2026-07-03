@@ -9,7 +9,10 @@ Produção roda na EC2 (`ssh samu`), padrão da casa:
   nuvem laranja na Cloudflare na frente — sem certbot neste host
 - **CI/CD**: runner self-hosted do repo (label `bolao`) roda
   `scripts/deploy-production.sh` a cada push verde em `main`
-  (var de repositório `DEPLOY_ENABLED=1` liga o job)
+  (var de repositório `DEPLOY_ENABLED=1` liga o job). O `next build`
+  acontece no runner do GitHub (job `gate`), que publica o `.next` como
+  artefato; a EC2 só baixa, valida o `BUILD_ID` e troca o `.next`
+  atomicamente — sem build pesado no host
 - **Cron**: 4 timers systemd (units em `deploy/systemd/`), todos chamando
   rotas `/api/cron/*` autenticadas por `CRON_SECRET`:
 

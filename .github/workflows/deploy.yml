@@ -26,6 +26,12 @@ jobs:
   # ────────────────────────────────────────────────────────────────────
   # Gate rápido: lint, typecheck, build e testes. Roda em runner do
   # GitHub para não depender da EC2 (e não competir com produção).
+  # O build feito aqui também vira o artefato de deploy: a EC2 (2 vCPU /
+  # 7.6GB, compartilhada com ~30 serviços) NÃO roda mais `next build`
+  # (pico ~2GB de heap que já causou OOM/swap esgotado) — só recebe o
+  # `.next` pronto. O output do `next build` é JS puro (independente de
+  # arquitetura), então buildar em x64 e rodar em arm64 é seguro; deps
+  # nativas (argon2) continuam vindo do node_modules instalado no host.
   # ────────────────────────────────────────────────────────────────────
   gate:
     name: lint · typecheck · build · test
@@ -65,10 +71,26 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Pack .next artifact
+        run: |
+          set -euo pipefail
+          [[ -f .next/BUILD_ID ]] || { echo "::error::.next/BUILD_ID ausente após o build"; exit 1; }
+          tar --exclude='./.next/cache' -czf next-build.tgz ./.next
+          ls -lh next-build.tgz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-build
+          path: next-build.tgz
+          retention-days: 3
+          if-no-files-found: error
+
   # ────────────────────────────────────────────────────────────────────
   # Deploy: push em main após gate verde. O runner self-hosted é a EC2;
-  # o "deploy" é rodar o script local que faz pull, install, migrate,
-  # build, reload no PM2 e health check.
+  # o "deploy" é rodar o script local que faz pull, install condicional,
+  # migrate, seed, aplicar o artefato de build (troca atômica do .next),
+  # reload no PM2 e health check. Sem `next build` na EC2.
   # ────────────────────────────────────────────────────────────────────
   deploy:
     name: Deploy to production
@@ -83,9 +105,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Run deploy script
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: next-build
+
+      - name: Run deploy script (artefato pré-buildado — sem build na EC2)
         env:
           GIT_COMMIT_SHA: ${{ github.sha }}
+          # .next buildado no runner do GitHub; o script valida e troca
+          # atomicamente, sem rodar `next build` local.
+          DEPLOY_NEXT_ARTIFACT: ${{ github.workspace }}/next-build.tgz
         run: bash scripts/deploy-production.sh
 
       - name: Summary
