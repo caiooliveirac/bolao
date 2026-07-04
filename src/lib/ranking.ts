@@ -3,6 +3,7 @@ import {
   type ScoreInput,
   type ThreeWayProbability,
 } from "@/lib/scoring";
+import { BRACKET, type KnockoutRound, ROUND_LABELS } from "@/lib/bracket";
 import { scoringResultOf } from "@/lib/match-result";
 
 /**
@@ -42,6 +43,152 @@ export interface StandingRow {
   played: number;
   rarityPoints: number;
   position: number;
+}
+
+export type RankingRoundKey = "1" | "2" | "3" | "r32" | "r16" | "qf" | "sf" | "final";
+
+export interface RankingRoundSnapshot {
+  key: RankingRoundKey;
+  kind: "group" | "knockout";
+  groupRound: number | null;
+  knockoutRound: KnockoutRound | null;
+  tabLabel: string;
+  title: string;
+  matchIds: string[];
+  matchCount: number;
+  complete: boolean;
+}
+
+const RANKING_ROUND_SEQUENCE: RankingRoundKey[] = [
+  "1",
+  "2",
+  "3",
+  "r32",
+  "r16",
+  "qf",
+  "sf",
+  "final",
+];
+
+const RANKING_ROUND_DEFS: Record<
+  RankingRoundKey,
+  Omit<RankingRoundSnapshot, "matchIds" | "matchCount" | "complete">
+> = {
+  1: {
+    key: "1",
+    kind: "group",
+    groupRound: 1,
+    knockoutRound: null,
+    tabLabel: "1ª",
+    title: "1ª rodada",
+  },
+  2: {
+    key: "2",
+    kind: "group",
+    groupRound: 2,
+    knockoutRound: null,
+    tabLabel: "2ª",
+    title: "2ª rodada",
+  },
+  3: {
+    key: "3",
+    kind: "group",
+    groupRound: 3,
+    knockoutRound: null,
+    tabLabel: "3ª",
+    title: "3ª rodada",
+  },
+  r32: {
+    key: "r32",
+    kind: "knockout",
+    groupRound: null,
+    knockoutRound: "R32",
+    tabLabel: "16-avos",
+    title: ROUND_LABELS.R32,
+  },
+  r16: {
+    key: "r16",
+    kind: "knockout",
+    groupRound: null,
+    knockoutRound: "R16",
+    tabLabel: "Oitavas",
+    title: ROUND_LABELS.R16,
+  },
+  qf: {
+    key: "qf",
+    kind: "knockout",
+    groupRound: null,
+    knockoutRound: "QF",
+    tabLabel: "Quartas",
+    title: ROUND_LABELS.QF,
+  },
+  sf: {
+    key: "sf",
+    kind: "knockout",
+    groupRound: null,
+    knockoutRound: "SF",
+    tabLabel: "Semi",
+    title: "Semifinal",
+  },
+  final: {
+    key: "final",
+    kind: "knockout",
+    groupRound: null,
+    knockoutRound: "FINAL",
+    tabLabel: "Final",
+    title: ROUND_LABELS.FINAL,
+  },
+};
+
+export function parseRankingRoundKey(
+  raw: string | undefined,
+): RankingRoundKey | undefined {
+  if (!raw) return undefined;
+  return RANKING_ROUND_SEQUENCE.includes(raw as RankingRoundKey)
+    ? (raw as RankingRoundKey)
+    : undefined;
+}
+
+export function buildRankingRoundSnapshots(
+  matches: Array<{
+    id: string;
+    round: number | null;
+    status: "SCHEDULED" | "LIVE" | "FINISHED";
+  }>,
+): RankingRoundSnapshot[] {
+  const knockoutMatchIdsByRound = new Map(
+    ["R32", "R16", "QF", "SF", "FINAL"].map((round) => [
+      round,
+      BRACKET.filter((node) => node.round === round).map((node) => node.id),
+    ]),
+  ) as Map<KnockoutRound, string[]>;
+
+  const groupMatchIdsByRound = new Map<number, string[]>();
+  for (const match of matches) {
+    if (match.round === null) continue;
+    const ids = groupMatchIdsByRound.get(match.round) ?? [];
+    ids.push(match.id);
+    groupMatchIdsByRound.set(match.round, ids);
+  }
+
+  return RANKING_ROUND_SEQUENCE.map((key) => {
+    const def = RANKING_ROUND_DEFS[key];
+    const matchIds =
+      def.kind === "group"
+        ? groupMatchIdsByRound.get(def.groupRound!) ?? []
+        : knockoutMatchIdsByRound.get(def.knockoutRound!) ?? [];
+    const matchIdSet = new Set(matchIds);
+    const stageMatches = matches.filter((match) => matchIdSet.has(match.id));
+    return {
+      ...def,
+      matchIds,
+      matchCount: stageMatches.length,
+      complete:
+        matchIds.length > 0 &&
+        stageMatches.length === matchIds.length &&
+        stageMatches.every((match) => match.status === "FINISHED"),
+    };
+  });
 }
 
 export function computeStandings(

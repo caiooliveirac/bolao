@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildRankingRoundSnapshots,
   computeStandings,
+  parseRankingRoundKey,
   roundChampions,
   standingsDelta,
+  type RankingRoundKey,
   type RankingMatch,
   type RankingPrediction,
   type RankingUser,
 } from "./ranking";
+import { BRACKET } from "./bracket";
 
 const users: RankingUser[] = [
   { id: "ana", name: "Ana" },
@@ -192,5 +196,47 @@ describe("standingsDelta", () => {
     const after = computeStandings(users, matches, predictions);
     const deltas = standingsDelta(after, empty);
     expect(deltas.get("ana")).toBeNull();
+  });
+});
+
+describe("buildRankingRoundSnapshots", () => {
+  it("organiza a sequência de rodadas incluindo o mata-mata", () => {
+    const snapshots = buildRankingRoundSnapshots([
+      { id: "g1", round: 1, status: "FINISHED" },
+      { id: "g2", round: 2, status: "FINISHED" },
+      { id: "g3", round: 3, status: "SCHEDULED" },
+      ...BRACKET.filter((node) => node.round === "R32").map((node) => ({
+        id: node.id,
+        round: null,
+        status: "FINISHED" as const,
+      })),
+    ]);
+
+    expect(snapshots.map((snapshot) => snapshot.key)).toEqual([
+      "1",
+      "2",
+      "3",
+      "r32",
+      "r16",
+      "qf",
+      "sf",
+      "final",
+    ]);
+    expect(snapshots.find((snapshot) => snapshot.key === "r32")).toMatchObject({
+      tabLabel: "16-avos",
+      title: "16-avos de final",
+      matchCount: 16,
+      complete: true,
+    });
+    expect(snapshots.find((snapshot) => snapshot.key === "r16")).toMatchObject({
+      complete: false,
+      matchCount: 0,
+    });
+  });
+
+  it("rejeita rodadas inválidas no parser", () => {
+    expect(parseRankingRoundKey("1")).toBe("1");
+    expect(parseRankingRoundKey("r16")).toBe("r16");
+    expect(parseRankingRoundKey("xpto")).toBeUndefined();
   });
 });

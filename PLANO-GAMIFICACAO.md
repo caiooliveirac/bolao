@@ -24,7 +24,7 @@ para caber em uma sessão de agente** — implemente UMA fase por sessão, em or
 - [x] Fase 6 — Escudo de streak + Missões da rodada — 2026-06-11
 - [x] Fase 7 — Early bird + Consenso do grupo — 2026-06-11
 - [x] Fase 8 — Ranking ao vivo — 2026-06-11
-- [ ] Fase 9 — Mata-mata interno
+- [x] Fase 9 — Mata-mata interno — 2026-07-04
 
 Extra entregue fora do plano (2026-06-11): tutorial interativo dos bônus
 (`src/components/tutorial/bonus-tutorial.tsx`) — wizard de 6 passos com demos

@@ -454,3 +454,14 @@ quartas +4, semi +6, final +10 (disputa de 3º fora, 0). UI unificada em
 árvore (mesmo mecanismo do "E se?", agora persistido) e pontua quando o
 jogo encerra; reality (ouro) e palpite (🔮) ficam separados. Badge do
 "furador de fase" fica como follow-up.
+
+### 46. Ranking e perfil espelham o mata-mata por etapa
+
+No ranking e no perfil, a fase de grupos continua exposta como 1ª/2ª/3ª
+rodada, mas o mata-mata entra como uma sequência própria de etapas:
+16-avos, oitavas, quartas, semifinal e final. Isso vale para a navegação
+do ranking, para a linha de evolução no perfil e para os cards que
+explicam a disputa atual. É decisão só de exibição/agrupamento; a
+pontuação continua derivada pelos mesmos motores (`computeStandings`,
+`resolveBracket`, `bracketPointsByUser`) sem novo schema nem pontos
+persistidos.

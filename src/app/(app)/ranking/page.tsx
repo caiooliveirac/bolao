@@ -22,7 +22,13 @@ import { liveStatusLabel } from "@/lib/livescore/labels";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { ensureDuels, resolveDuel } from "@/lib/duels";
 import { computeUserStats } from "@/lib/gamification";
-import { computeStandings, standingsDelta, type StandingRow } from "@/lib/ranking";
+import {
+  buildRankingRoundSnapshots,
+  computeStandings,
+  parseRankingRoundKey,
+  standingsDelta,
+  type StandingRow,
+} from "@/lib/ranking";
 import { hasScoringResult, scoringResultOf } from "@/lib/match-result";
 import { scorePrediction } from "@/lib/scoring";
 import { assignTiers } from "@/lib/tiers";
@@ -53,6 +59,16 @@ type RankingFilter =
   | "mata-mata"
   | "zebras"
   | "exatos";
+
+interface SocialRadarEvent {
+  id: string;
+  scope: "agora" | "rodada";
+  icon: string;
+  title: string;
+  body: string;
+  chips: string[];
+  score: number;
+}
 
 const FILTER_TABS: Array<{ id: RankingFilter; label: string }> = [
   { id: "geral", label: "Geral" },
@@ -97,6 +113,23 @@ function rerankRows(
   });
 }
 
+function summarizeNames(names: string[], limit = 2): string {
+  if (names.length === 0) return "ninguém";
+  if (names.length <= limit) return names.join(", ");
+  return `${names.slice(0, limit).join(", ")} +${names.length - limit}`;
+}
+
+function unionIdsFromSnapshots(
+  snapshots: Array<{ matchIds: string[] }>,
+  endIndex: number,
+): string[] {
+  const ids = new Set<string>();
+  for (let i = 0; i <= endIndex; i += 1) {
+    for (const matchId of snapshots[i]?.matchIds ?? []) ids.add(matchId);
+  }
+  return [...ids];
+}
+
 export default async function RankingPage({
   searchParams,
 }: {
@@ -110,8 +143,9 @@ export default async function RankingPage({
   const session = await auth();
   if (!session?.user) redirect("/entrar");
   const { rodada, jogador, compare, filtro } = await searchParams;
-  const round = ["1", "2", "3"].includes(rodada ?? "")
-    ? Number(rodada)
+  const roundKey = parseRankingRoundKey(rodada);
+  const round = roundKey && ["1", "2", "3"].includes(roundKey)
+    ? Number(roundKey)
     : undefined;
   const rankingFilter = normalizeFilter(filtro, round);
 
@@ -152,6 +186,12 @@ export default async function RankingPage({
   const badgesByUser = Map.groupBy(userBadges, (ub) => ub.userId);
   const nameOf = new Map(users.map((u) => [u.id, u.name]));
   const matchById = new Map(allMatches.map((m) => [m.id, m]));
+  const rankingRoundSnapshots = buildRankingRoundSnapshots(
+    allMatches.map((m) => ({ id: m.id, round: m.round, status: m.status })),
+  );
+  const rankingRoundIndex = new Map(
+    rankingRoundSnapshots.map((snapshot, index) => [snapshot.key, index]),
+  );
 
   const finished = allMatches.filter(
     (m) => m.status === "FINISHED" && hasScoringResult(m),
@@ -230,6 +270,87 @@ export default async function RankingPage({
     return base;
   };
 
+  const stageProgressSnapshots = rankingRoundSnapshots.filter(
+    (snapshot) => snapshot.complete,
+  );
+  const stageProgressByUser = new Map<
+    string,
+    Array<{ key: string; label: string; position: number; total: number }>
+  >();
+  for (const [snapshotIndex, snapshot] of stageProgressSnapshots.entries()) {
+    const cumulativeIds = unionIdsFromSnapshots(
+      rankingRoundSnapshots,
+      rankingRoundIndex.get(snapshot.key) ?? snapshotIndex,
+    );
+    const cumulativeRankingMatches = finished
+      .filter((match) => cumulativeIds.includes(match.id))
+      .flatMap((m) => {
+        const result = scoringResultOf(m);
+        return result
+          ? [{
+              id: m.id,
+              round: m.round,
+              homeScore: m.homeScore!,
+              awayScore: m.awayScore!,
+              regulationHomeScore: result.homeGoals,
+              regulationAwayScore: result.awayGoals,
+              probabilities: m.difficulty,
+            }]
+          : [];
+      });
+    const cumulativeBonusPoints = new Map(
+      users.map((u) => [
+        u.id,
+        (bonuses.get(u.id) ?? [])
+          .filter((bonus) =>
+            snapshot.kind === "group"
+              ? bonus.round <= (snapshot.groupRound ?? 0)
+              : bonus.round <= 3,
+          )
+          .reduce((sum, bonus) => sum + bonus.points, 0),
+      ]),
+    );
+    const cumulativeBracketInputs = allMatches
+      .filter(
+        (match) =>
+          match.round === null && cumulativeIds.includes(match.id),
+      )
+      .map((m) => ({
+        id: m.id,
+        homeTeam: m.homeTeam,
+        awayTeam: m.awayTeam,
+        homeScore: m.homeScore,
+        awayScore: m.awayScore,
+        status: m.status,
+        advancedSide: m.advancedSide,
+      }));
+    const snapshotBracketPoints = bracketPointsByUser(
+      bracketPicks,
+      resolveBracket(cumulativeBracketInputs),
+    );
+    const snapshotTotals = withTournament(cumulativeBonusPoints);
+    for (const [uid, pts] of snapshotBracketPoints) {
+      snapshotTotals.set(uid, (snapshotTotals.get(uid) ?? 0) + pts);
+    }
+    const snapshotStandings = computeStandings(
+      users,
+      cumulativeRankingMatches,
+      predictions,
+      undefined,
+      snapshotTotals,
+    );
+    for (const row of snapshotStandings) {
+      const acc = stageProgressByUser.get(row.userId) ?? [];
+      acc.push({
+        key: snapshot.key,
+        label: snapshot.tabLabel,
+        position: row.position,
+        total: row.total,
+      });
+      stageProgressByUser.set(row.userId, acc);
+    }
+  }
+
   const generalBonusPoints = withTournament(bonusPointsByUser(bonuses));
   const roundBonusPoints =
     round === undefined ? generalBonusPoints : bonusPointsByUser(bonuses, round);
@@ -304,32 +425,7 @@ export default async function RankingPage({
     );
   });
 
-  const roundProgressByUser = new Map<
-    string,
-    Array<{ round: number; position: number; total: number }>
-  >();
-  for (const r of completedRounds) {
-    const roundBonusesUpTo = new Map(
-      users.map((u) => [
-        u.id,
-        (bonuses.get(u.id) ?? [])
-          .filter((b) => b.round <= r)
-          .reduce((sum, b) => sum + b.points, 0),
-      ]),
-    );
-    const snapshot = computeStandings(
-      users,
-      rankingMatches.filter((m) => m.round !== null && (m.round ?? 99) <= r),
-      predictions,
-      undefined,
-      roundBonusesUpTo,
-    );
-    for (const row of snapshot) {
-      const acc = roundProgressByUser.get(row.userId) ?? [];
-      acc.push({ round: r, position: row.position, total: row.total });
-      roundProgressByUser.set(row.userId, acc);
-    }
-  }
+  const roundProgressByUser = stageProgressByUser;
 
   // Vitrine das apostas de torneio: pública desde o 1º kickoff do torneio
   // (copiar aposta alheia depois custa caro — o multiplicador já caiu).
@@ -507,38 +603,272 @@ export default async function RankingPage({
           predictions.filter((p) => visibleForBets.has(p.userId)),
         );
 
-  const socialFeed = finished
-    .slice()
-    .sort((a, b) => b.kickoffAt.getTime() - a.kickoffAt.getTime())
-    .slice(0, 6)
-    .flatMap((match) => {
+  const previousGeneralPoints = new Map(
+    users.map((u) => [
+      u.id,
+      (bonuses.get(u.id) ?? [])
+        .filter((b) => b.round < latestRound)
+        .reduce((sum, b) => sum + b.points, 0),
+    ]),
+  );
+  const previousOverall =
+    latestRound > 1
+      ? computeStandings(
+          users,
+          rankingMatches.filter((m) => (m.round ?? 0) < latestRound),
+          predictions,
+          undefined,
+          withTournament(previousGeneralPoints),
+        )
+      : null;
+  const generalDeltas =
+    latestRound > 1 && previousOverall ? standingsDelta(baseStandings, previousOverall) : null;
+
+  const latestRoundStandings =
+    latestCompletedRound == null
+      ? []
+      : computeStandings(
+          users,
+          rankingMatches,
+          predictions,
+          latestCompletedRound,
+          bonusPointsByUser(bonuses, latestCompletedRound),
+        );
+  const latestRoundConsensus =
+    latestCompletedRound == null
+      ? null
+      : computeConsensus(
+          rankingMatches,
+          predictions.filter((p) => visibleIds.has(p.userId)),
+          latestCompletedRound,
+        );
+
+  const socialRadar = (() => {
+    const events: SocialRadarEvent[] = [];
+    const recentMatches = finished
+      .slice()
+      .sort((a, b) => b.kickoffAt.getTime() - a.kickoffAt.getTime())
+      .slice(0, 3);
+
+    for (const match of recentMatches) {
       const result = scoringResultOf(match);
-      if (!result) return [];
+      if (!result) continue;
+
       const rows = predictions
         .filter((p) => p.matchId === match.id && visibleForBets.has(p.userId))
         .map((p) => ({
+          userId: p.userId,
           name: nameOf.get(p.userId) ?? "—",
+          isDouble: p.isDouble,
           breakdown: scorePrediction(p, result, match.difficulty, {
             double: p.isDouble,
           }),
         }));
-      if (rows.length === 0) return [];
-      const exacts = rows.filter((r) => r.breakdown.exact).length;
-      const zeroes = rows.filter((r) => r.breakdown.total === 0).length;
-      const zebraHits = rows.filter((r) => r.breakdown.rarityBonus >= 3).length;
-      const best = rows.toSorted((a, b) => b.breakdown.total - a.breakdown.total)[0];
+      if (rows.length === 0) continue;
+
       const label = `${flag(match.homeTeam)} ${match.homeTeam} ${result.homeGoals}–${result.awayGoals} ${match.awayTeam} ${flag(match.awayTeam)}`;
-      return [
-        exacts > 0
-          ? `🎯 ${exacts} pessoa(s) cravaram ${label}`
-          : `📉 Ninguém cravou ${label}`,
-        zeroes === rows.length
-          ? `💥 Todo mundo zerou em ${label}`
-          : `🏆 ${best.name} foi o destaque com ${best.breakdown.total} pts em ${label}`,
-        ...(zebraHits > 0 ? [`🦓 ${zebraHits} acertaram zebra forte em ${label}`] : []),
-      ];
-    })
-    .slice(0, 8);
+      const exactRows = rows.filter((r) => r.breakdown.exact);
+      const zeroRows = rows.filter((r) => r.breakdown.total === 0);
+      const zebraRows = rows.filter((r) => r.breakdown.rarityBonus >= 3);
+      const doubleRows = rows.filter((r) => r.isDouble && r.breakdown.total > 0);
+      const best = rows.toSorted((a, b) => b.breakdown.total - a.breakdown.total)[0];
+
+      if (exactRows.length > 0) {
+        events.push({
+          id: `recent-exact:${match.id}`,
+          scope: "agora",
+          icon: exactRows.length === 1 ? "🎯" : "🎯",
+          title:
+            exactRows.length === 1
+              ? `${exactRows[0].name} cravou sozinho`
+              : `${exactRows.length} cravaram esse jogo`,
+          body:
+            exactRows.length === 1
+              ? `${exactRows[0].name} foi o único a acertar ${label}.`
+              : `${summarizeNames(exactRows.map((r) => r.name))} acertaram ${label}.`,
+          chips: ["exato", `${exactRows.length} cravada(s)`],
+          score: exactRows.length === 1 ? 96 : 80,
+        });
+      }
+
+      if (zeroRows.length === rows.length) {
+        events.push({
+          id: `recent-collapse:${match.id}`,
+          scope: "agora",
+          icon: "💥",
+          title: "Colapso coletivo",
+          body: `Ninguém pontuou em ${label}. Foi o jogo mais cruel da janela curta.`,
+          chips: ["todo mundo zerou", `${rows.length} cartelas`],
+          score: 92,
+        });
+      } else if (zeroRows.length >= Math.ceil(rows.length * 0.6)) {
+        events.push({
+          id: `recent-zeroes:${match.id}`,
+          scope: "agora",
+          icon: "📉",
+          title: "Jogo que puniu a maioria",
+          body: `${zeroRows.length} de ${rows.length} pessoas zeraram em ${label}.`,
+          chips: ["maioria zerou", `${zeroRows.length}/${rows.length}`],
+          score: 72,
+        });
+      }
+
+      if (zebraRows.length > 0) {
+        events.push({
+          id: `recent-zebra:${match.id}`,
+          scope: "agora",
+          icon: "🦓",
+          title:
+            zebraRows.length === 1
+              ? "Zebra pescada em solitário"
+              : "Zebra forte no radar",
+          body:
+            zebraRows.length === 1
+              ? `${zebraRows[0].name} foi o único a encaixar zebra forte em ${label}.`
+              : `${summarizeNames(zebraRows.map((r) => r.name))} acertaram zebra forte em ${label}.`,
+          chips: ["zebra", `${zebraRows.length} acerto(s)`],
+          score: zebraRows.length === 1 ? 90 : 78,
+        });
+      }
+
+      if (doubleRows.length > 0) {
+        const bestDouble = doubleRows.toSorted(
+          (a, b) => b.breakdown.total - a.breakdown.total,
+        )[0];
+        events.push({
+          id: `recent-double:${match.id}`,
+          scope: "agora",
+          icon: "⚡",
+          title: "Dobra que mexeu no tabuleiro",
+          body: `${bestDouble.name} converteu a dobra em ${bestDouble.breakdown.total} pts no ${label}.`,
+          chips: ["dobra", `${doubleRows.length} ativa(s)`],
+          score: 74,
+        });
+      }
+
+      if (best.breakdown.total >= 10) {
+        events.push({
+          id: `recent-best:${match.id}`,
+          scope: "agora",
+          icon: "🏆",
+          title: "Melhor cartela do jogo",
+          body: `${best.name} puxou ${best.breakdown.total} pts em ${label}.`,
+          chips: ["destaque", `${best.breakdown.total} pts`],
+          score: 68,
+        });
+      }
+    }
+
+    if (latestCompletedRound != null) {
+      const craque = latestRoundAwards.find((award) => award.id === "craque");
+      if (craque?.winners.length) {
+        events.push({
+          id: `round-craque:${latestCompletedRound}`,
+          scope: "rodada",
+          icon: craque.icon,
+          title: `Craque da ${latestCompletedRound}ª rodada`,
+          body: `${summarizeNames(craque.winners.map((winner) => winner.name))} fecharam a rodada no topo.`,
+          chips: ["rodada fechada", "pódio"],
+          score: 95,
+        });
+      }
+
+      if (generalDeltas) {
+        const biggestRise = [...generalDeltas.entries()]
+          .filter(([, delta]) => (delta ?? 0) > 0)
+          .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0];
+        if (biggestRise) {
+          events.push({
+            id: `round-rise:${latestCompletedRound}:${biggestRise[0]}`,
+            scope: "rodada",
+            icon: "🚀",
+            title: "Maior arrancada da rodada",
+            body: `${nameOf.get(biggestRise[0]) ?? "—"} subiu ${biggestRise[1]} posição(ões) no geral.`,
+            chips: ["arrancada", `${biggestRise[1]} posição(ões)`],
+            score: 88,
+          });
+        }
+
+        const previousLeader = previousOverall?.[0];
+        const currentLeader = baseStandings[0];
+        if (
+          previousLeader &&
+          currentLeader &&
+          previousLeader.userId !== currentLeader.userId
+        ) {
+          events.push({
+            id: `round-leader:${latestCompletedRound}`,
+            scope: "rodada",
+            icon: "👑",
+            title: "Troca de liderança",
+            body: `${currentLeader.name} tomou o topo de ${previousLeader.name} após a ${latestCompletedRound}ª rodada.`,
+            chips: ["liderança", "geral"],
+            score: 99,
+          });
+        }
+      }
+
+      if (latestRoundConsensus) {
+        const aheadOfConsensus = latestRoundStandings.filter(
+          (row) => row.played > 0 && row.total > latestRoundConsensus.total,
+        ).length;
+        events.push({
+          id: `round-consensus:${latestCompletedRound}`,
+          scope: "rodada",
+          icon: "🤖",
+          title: "Como foi o consenso do grupo",
+          body:
+            aheadOfConsensus === 0
+              ? `O consenso segurou a bronca e ninguém passou sua régua na ${latestCompletedRound}ª rodada.`
+              : `${aheadOfConsensus} pessoa(s) bateram o consenso do grupo na ${latestCompletedRound}ª rodada.`,
+          chips: ["consenso", `${latestRoundConsensus.total} pts`],
+          score: 66,
+        });
+      }
+
+      const cruelMatch = latestRoundMatches
+        .flatMap((match) => {
+          const result = scoringResultOf(match);
+          if (!result) return [];
+          const rows = predictions
+            .filter((p) => p.matchId === match.id && visibleForBets.has(p.userId))
+            .map((p) =>
+              scorePrediction(p, result, match.difficulty, { double: p.isDouble }),
+            );
+          return rows.length > 0
+            ? [{
+                match,
+                rows,
+                zeroes: rows.filter((row) => row.total === 0).length,
+              }]
+            : [];
+        })
+        .sort((a, b) => b.zeroes - a.zeroes)[0];
+      if (cruelMatch && cruelMatch.zeroes > 0) {
+        const result = scoringResultOf(cruelMatch.match)!;
+        events.push({
+          id: `round-cruel:${latestCompletedRound}:${cruelMatch.match.id}`,
+          scope: "rodada",
+          icon: "☠️",
+          title: "Jogo mais cruel da rodada",
+          body: `${cruelMatch.zeroes} pessoa(s) zeraram em ${flag(cruelMatch.match.homeTeam)} ${cruelMatch.match.homeTeam} ${result.homeGoals}–${result.awayGoals} ${cruelMatch.match.awayTeam} ${flag(cruelMatch.match.awayTeam)}.`,
+          chips: ["rodada fechada", `${cruelMatch.zeroes} zeros`],
+          score: 77,
+        });
+      }
+    }
+
+    const recents = events
+      .filter((event) => event.scope === "agora")
+      .toSorted((a, b) => b.score - a.score)
+      .slice(0, 5);
+    const rounds = events
+      .filter((event) => event.scope === "rodada")
+      .toSorted((a, b) => b.score - a.score)
+      .slice(0, 4);
+
+    return { recents, rounds, all: [...recents, ...rounds] };
+  })();
 
   const rankingHref = (
     userId?: string | null,
@@ -546,7 +876,7 @@ export default async function RankingPage({
     nextFilter?: string | null,
   ) => {
     const params = new URLSearchParams();
-    if (round !== undefined) params.set("rodada", String(round));
+    if (roundKey !== undefined) params.set("rodada", roundKey);
     if (userId) params.set("jogador", userId);
     if (compareId) params.set("compare", compareId);
     if (nextFilter && nextFilter !== "geral") params.set("filtro", nextFilter);
@@ -734,11 +1064,11 @@ export default async function RankingPage({
         </div>
         <nav className="flex gap-1.5">
           {[
-            { label: "Geral", href: "/ranking", active: round === undefined },
-            ...[1, 2, 3].map((r) => ({
-              label: `${r}ª`,
-              href: `/ranking?rodada=${r}`,
-              active: round === r,
+            { label: "Geral", href: "/ranking", active: roundKey === undefined },
+            ...rankingRoundSnapshots.map((snapshot) => ({
+              label: snapshot.tabLabel,
+              href: `/ranking?rodada=${snapshot.key}`,
+              active: roundKey === snapshot.key,
             })),
           ].map((t) => (
             <Link
@@ -826,19 +1156,132 @@ export default async function RankingPage({
         </section>
       )}
 
-      {socialFeed.length > 0 && (
+      {roundKey && ["r32", "r16", "qf", "sf", "final"].includes(roundKey) && (
         <section className="rounded-2xl border border-line bg-pitch px-4 py-3">
           <p className="text-[11px] font-semibold tracking-wide text-gold uppercase">
-            Radar social
+            Etapa do mata-mata
           </p>
-          <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
-            {socialFeed.map((item, index) => (
-              <p
-                key={`${index}:${item}`}
-                className="rounded-xl border border-line bg-night/35 px-3 py-2 text-[12px] text-light"
-              >
-                {item}
+          <p className="mt-0.5 text-[12px] text-dim">
+            {rankingRoundSnapshots.find((snapshot) => snapshot.key === roundKey)?.title ?? "—"}
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {rankingRoundSnapshots
+              .filter((snapshot) => snapshot.kind === "knockout")
+              .map((snapshot) => (
+                <div
+                  key={snapshot.key}
+                  className={`rounded-xl border px-3 py-2 ${
+                    roundKey === snapshot.key
+                      ? "border-gold bg-gold/10"
+                      : snapshot.complete
+                        ? "border-line bg-night/35"
+                        : "border-dashed border-line bg-night/20"
+                  }`}
+                >
+                  <p className="text-[10px] tracking-wide text-dim uppercase">
+                    {snapshot.tabLabel}
+                  </p>
+                  <p className="text-[12px] font-semibold text-light">
+                    {snapshot.title}
+                  </p>
+                  <p className="text-[11px] text-dim">
+                    {snapshot.complete ? "fechada" : `${snapshot.matchCount || snapshot.matchIds.length} jogo(s)`}
+                  </p>
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
+
+      {socialRadar.all.length > 0 && (
+        <section className="rounded-2xl border border-line bg-pitch px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold tracking-wide text-gold uppercase">
+                Radar social
               </p>
+              <p className="text-[12px] text-dim">
+                recortes curtos mudam rápido · rodada fechada segura as narrativas maiores
+              </p>
+            </div>
+            <span className="font-num text-sm text-dim">
+              {socialRadar.all.length} sinais
+            </span>
+          </div>
+
+          <div className="mt-3 grid gap-3 xl:grid-cols-2">
+            {[
+              {
+                key: "agora",
+                title: "Agora",
+                subtitle: "últimos jogos encerrados",
+                items: socialRadar.recents,
+              },
+              {
+                key: "rodada",
+                title: "Rodada fechada",
+                subtitle: "sinais mais estáveis",
+                items: socialRadar.rounds,
+              },
+            ].map((column) => (
+              <div
+                key={column.key}
+                className="rounded-2xl border border-line bg-night/25 p-3"
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-light">
+                      {column.title}
+                    </p>
+                    <p className="text-[11px] text-dim">{column.subtitle}</p>
+                  </div>
+                  <span className="font-num text-sm text-dim">
+                    {column.items.length}
+                  </span>
+                </div>
+
+                {column.items.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-line px-3 py-5 text-center text-[12px] text-dim">
+                    Nenhum sinal relevante nesse recorte agora.
+                  </p>
+                ) : (
+                  <div className="max-h-90 space-y-2 overflow-y-auto overscroll-contain pr-1">
+                    {column.items.map((item) => (
+                      <article
+                        key={item.id}
+                        className="rounded-xl border border-line bg-pitch px-3 py-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[12.5px] font-semibold text-light">
+                              {item.icon} {item.title}
+                            </p>
+                            <p className="mt-1 text-[11.5px] text-dim">
+                              {item.body}
+                            </p>
+                          </div>
+                          <span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold text-dim">
+                            {item.scope === "agora" ? "curto" : "rodada"}
+                          </span>
+                        </div>
+
+                        {item.chips.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {item.chips.map((chip) => (
+                              <span
+                                key={`${item.id}:${chip}`}
+                                className="rounded-full border border-line bg-night/35 px-2 py-0.5 text-[10px] text-dim"
+                              >
+                                {chip}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         </section>
@@ -860,7 +1303,7 @@ export default async function RankingPage({
               </p>
               {selectedProgress.length > 0 && (
                 <p className="mt-1 text-[11px] text-dim">
-                  evolução: {selectedProgress.map((step) => `${step.round}ª ${step.position}º`).join(" · ")}
+                  evolução: {selectedProgress.map((step) => `${step.label} ${step.position}º`).join(" · ")}
                 </p>
               )}
             </div>
@@ -983,7 +1426,7 @@ export default async function RankingPage({
                     </p>
                     {player.progress.length > 0 && (
                       <p className="mt-1 text-[11px] text-dim">
-                        {player.progress.map((step) => `${step.round}ª ${step.position}º`).join(" · ")}
+                        {player.progress.map((step) => `${step.label} ${step.position}º`).join(" · ")}
                       </p>
                     )}
                   </div>
@@ -1302,7 +1745,7 @@ export default async function RankingPage({
                 {(roundProgressByUser.get(row.userId)?.length ?? 0) > 0 && (
                   <p className="mt-0.5 text-[10px] text-dim">
                     {(roundProgressByUser.get(row.userId) ?? [])
-                      .map((step) => `${step.round}ª ${step.position}º`)
+                      .map((step) => `${step.label} ${step.position}º`)
                       .join(" · ")}
                   </p>
                 )}

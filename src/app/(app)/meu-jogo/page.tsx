@@ -13,6 +13,7 @@ import {
 import { setRivalFormAction } from "@/lib/actions/social";
 import { saveTournamentBetsAction } from "@/lib/actions/tournament";
 import { db } from "@/lib/db";
+import { buildRankingRoundSnapshots } from "@/lib/ranking";
 import {
   betMultiplier,
   betOutcome,
@@ -57,6 +58,11 @@ export default async function MeuJogoPage() {
       select: { rivalId: true, groupId: true },
     }),
   ]);
+
+  const stageRows = await db.match.findMany({
+    select: { id: true, round: true, status: true },
+  });
+  const stageSnapshots = buildRankingRoundSnapshots(stageRows);
 
   const [myBets, tResults, teamRows] = await Promise.all([
     db.tournamentBet.findMany({ where: { userId } }),
@@ -171,6 +177,57 @@ export default async function MeuJogoPage() {
         myUserId={userId}
         myName={myRow?.name ?? "Você"}
       />
+
+      <section className="bz-in rounded-2xl border border-line bg-pitch p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-sm font-bold tracking-wide text-light uppercase">
+              🧭 Linha do bolão
+            </h2>
+            <p className="mt-0.5 text-[11px] text-dim">
+              grupos e mata-mata na ordem real de disputa
+            </p>
+          </div>
+          <p className="text-[11px] text-dim">
+            {ctx.currentRound !== null ? `rodada ${ctx.currentRound} em disputa` : "mata-mata em destaque"}
+          </p>
+        </div>
+
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {stageSnapshots.map((stage) => {
+            const active =
+              stage.kind === "group"
+                ? ctx.currentRound === stage.groupRound
+                : stage.complete;
+            return (
+              <div
+                key={stage.key}
+                className={`rounded-xl border px-3 py-2.5 ${
+                  active
+                    ? "border-gold bg-gold/10"
+                    : stage.complete
+                      ? "border-line bg-night/35"
+                      : "border-dashed border-line bg-night/20"
+                }`}
+              >
+                <p className="text-[10px] tracking-wide text-dim uppercase">
+                  {stage.tabLabel}
+                </p>
+                <p className="text-[12px] font-semibold text-light">
+                  {stage.title}
+                </p>
+                <p className="text-[11px] text-dim">
+                  {stage.kind === "group"
+                    ? `rodada ${stage.groupRound}`
+                    : stage.complete
+                      ? "fechada"
+                      : `${stage.matchCount || stage.matchIds.length} jogo(s)`}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {statBoxes.map(([label, value, icon]) => (
