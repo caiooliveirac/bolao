@@ -437,6 +437,9 @@ export default async function RankingPage({
     : null;
   const betsPublic = firstKickoff !== null && new Date() >= firstKickoff;
   const visibleForBets = new Set(users.map((u) => u.id));
+  // Ids visíveis para o Consenso do grupo (mesma régua, usada bem antes lá
+  // embaixo em latestRoundConsensus — precisa existir antes do primeiro uso).
+  const visibleIds = new Set(users.map((u) => u.id));
   const betsByUser =
     betsPublic && round === undefined
       ? [...Map.groupBy(
@@ -885,8 +888,8 @@ export default async function RankingPage({
   };
 
   // Consenso do grupo: mediana dos palpites dos usuários visíveis. Régua,
-  // não competidor — fora do pódio, dos elos e dos bônus.
-  const visibleIds = new Set(users.map((u) => u.id));
+  // não competidor — fora do pódio, dos elos e dos bônus. (visibleIds é
+  // declarado no topo — ver latestRoundConsensus.)
   const consensus = computeConsensus(
     rankingMatches,
     predictions.filter((p) => visibleIds.has(p.userId)),
