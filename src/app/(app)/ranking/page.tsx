@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { DuelList, type DuelListItem } from "@/components/ranking/duel-list";
 import { LiveBoard } from "@/components/ranking/live-board";
+import { RoastBoard } from "@/components/ranking/roast-board";
 import { RoundAwards } from "@/components/ranking/round-awards";
 import { LocalTime } from "@/components/ui/local-time";
 import { computeRoundAwards } from "@/lib/awards";
@@ -30,6 +31,7 @@ import {
   type StandingRow,
 } from "@/lib/ranking";
 import { hasScoringResult, scoringResultOf } from "@/lib/match-result";
+import { computeMatchRoasts } from "@/lib/roasts";
 import { scorePrediction } from "@/lib/scoring";
 import { assignTiers } from "@/lib/tiers";
 import {
@@ -440,6 +442,25 @@ export default async function RankingPage({
   // Ids visíveis para o Consenso do grupo (mesma régua, usada bem antes lá
   // embaixo em latestRoundConsensus — precisa existir antes do primeiro uso).
   const visibleIds = new Set(users.map((u) => u.id));
+
+  // "Cravou ou passou longe?" — zoeira jogo a jogo das últimas 4 encerradas.
+  const matchRoasts = computeMatchRoasts(
+    users,
+    finished.flatMap((m) => {
+      const result = scoringResultOf(m);
+      return result
+        ? [{
+            id: m.id,
+            homeTeam: m.homeTeam,
+            awayTeam: m.awayTeam,
+            kickoffAt: m.kickoffAt,
+            homeGoals: result.homeGoals,
+            awayGoals: result.awayGoals,
+          }]
+        : [];
+    }),
+    predictions.filter((p) => visibleIds.has(p.userId)),
+  );
   const betsByUser =
     betsPublic && round === undefined
       ? [...Map.groupBy(
@@ -1158,6 +1179,8 @@ export default async function RankingPage({
           </div>
         </section>
       )}
+
+      {round === undefined && <RoastBoard roasts={matchRoasts} />}
 
       {roundKey && ["r32", "r16", "qf", "sf", "final"].includes(roundKey) && (
         <section className="rounded-2xl border border-line bg-pitch px-4 py-3">
