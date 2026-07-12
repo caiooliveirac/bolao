@@ -49,6 +49,12 @@ export interface MatchView {
   } | null;
   /** Minha dobra desta rodada está em OUTRO jogo (null = não está). */
   myDoubleElsewhere: { label: string; locked: boolean } | null;
+  /**
+   * Mata-mata decidido depois dos 90': placar final ≠ tempo regulamentar.
+   * A pontuação usa o regulamentar; esta nota ("pontua pelo tempo normal:
+   * 1–1") explica de onde vêm os pontos. null quando final == regulamentar.
+   */
+  regulationNote: string | null;
   /** Linhas do breakdown (jogo encerrado com palpite meu). */
   myBreakdown: string[] | null;
   myTotal: number | null;

@@ -26,6 +26,7 @@ import {
 } from "@/lib/tournament-bets";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { SHIELD_MAX } from "@/lib/gamification";
+import { regulationNote } from "@/lib/match-result";
 import { breakdownParts } from "@/lib/scoring";
 import { TIERS } from "@/lib/tiers";
 import { getUserGameContext, syncUserBadges } from "@/lib/user-stats";
@@ -598,6 +599,11 @@ export default async function MeuJogoPage() {
                       +{row.breakdown.total}
                     </p>
                   </div>
+                  {regulationNote(m) && (
+                    <p className="mt-0.5 text-[11px] text-gold">
+                      ⏱️ {regulationNote(m)}
+                    </p>
+                  )}
                   <p className="mt-0.5 text-[11.5px] text-dim">
                     palpite {row.prediction.homeGoals}×
                     {row.prediction.awayGoals} ·{" "}

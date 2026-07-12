@@ -222,6 +222,9 @@ export function MatchCard({ match }: { match: MatchView }) {
           </span>
         )}
       </div>
+      {match.regulationNote && (
+        <p className="mt-1 text-[11px] text-gold">⏱️ {match.regulationNote}</p>
+      )}
       {match.venue && (
         <p className="mt-1 text-[11px] text-dim">📍 {match.venue}</p>
       )}

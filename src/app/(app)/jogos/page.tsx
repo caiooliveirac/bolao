@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { difficultyLabel } from "@/lib/difficulty/presets";
 import { lockDueSnapshots } from "@/lib/difficulty/snapshots";
 import { liveStatusLabel } from "@/lib/livescore/labels";
-import { scoringResultOf } from "@/lib/match-result";
+import { regulationNote, scoringResultOf } from "@/lib/match-result";
 import { isMatchLocked } from "@/lib/matches";
 import { lambdasFromThreeWay } from "@/lib/probability";
 import {
@@ -162,6 +162,7 @@ export default async function JogosPage() {
             locked: isMatchLocked(doubleMatch, now),
           }
         : null,
+      regulationNote: m.status === "FINISHED" ? regulationNote(m) : null,
       myBreakdown: myScore ? breakdownParts(myScore) : null,
       myTotal: myScore ? myScore.total : null,
       others,
