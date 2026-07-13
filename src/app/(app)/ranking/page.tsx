@@ -195,6 +195,20 @@ export default async function RankingPage({
     rankingRoundSnapshots.map((snapshot, index) => [snapshot.key, index]),
   );
 
+  // Etapa selecionada nas abas. `round` (numérico) só cobre grupos 1/2/3; as
+  // fases de mata-mata (r16/qf/sf…) viram "rodada" aqui via seus matchIds,
+  // pra terem classificação própria em vez de cair na visão Geral.
+  const selectedSnapshot =
+    roundKey !== undefined
+      ? rankingRoundSnapshots.find((s) => s.key === roundKey) ?? null
+      : null;
+  const isGeral = roundKey === undefined;
+  const isKnockoutStage = selectedSnapshot?.kind === "knockout";
+  const stageMatchIdSet =
+    isKnockoutStage && selectedSnapshot
+      ? new Set(selectedSnapshot.matchIds)
+      : null;
+
   const finished = allMatches.filter(
     (m) => m.status === "FINISHED" && hasScoringResult(m),
   );
@@ -213,6 +227,12 @@ export default async function RankingPage({
         }]
       : [];
   });
+  // Jogos que alimentam a classificação da visão atual: só os da etapa quando
+  // uma fase de mata-mata está selecionada; senão, todos os encerrados.
+  const stageRankingMatches =
+    isKnockoutStage && stageMatchIdSet
+      ? rankingMatches.filter((m) => stageMatchIdSet.has(m.id))
+      : rankingMatches;
   const finishedInputs = finished.flatMap((m) => {
     const result = scoringResultOf(m);
     return result
@@ -357,13 +377,15 @@ export default async function RankingPage({
   const roundBonusPoints =
     round === undefined ? generalBonusPoints : bonusPointsByUser(bonuses, round);
 
-  const baseStandings = computeStandings(
-    users,
-    rankingMatches,
-    predictions,
-    round,
-    roundBonusPoints,
-  );
+  const baseStandings = isKnockoutStage
+    ? computeStandings(users, stageRankingMatches, predictions, undefined)
+    : computeStandings(
+        users,
+        rankingMatches,
+        predictions,
+        round,
+        roundBonusPoints,
+      );
 
   const recentTenMatchIds = new Set(
     finishedInputs
@@ -373,6 +395,7 @@ export default async function RankingPage({
 
   const standings = (() => {
     if (round !== undefined) return baseStandings;
+    if (isKnockoutStage) return baseStandings;
 
     switch (rankingFilter) {
       case "ultimos-10":
@@ -406,9 +429,9 @@ export default async function RankingPage({
     }
   })();
 
-  // Elo é sempre do ranking GERAL, mesmo olhando uma rodada isolada.
+  // Elo é sempre do ranking GERAL, mesmo olhando uma rodada/etapa isolada.
   const overall =
-    round === undefined
+    isGeral
       ? baseStandings
       : computeStandings(
           users,
@@ -462,7 +485,7 @@ export default async function RankingPage({
     predictions.filter((p) => visibleIds.has(p.userId)),
   );
   const betsByUser =
-    betsPublic && round === undefined
+    betsPublic && isGeral
       ? [...Map.groupBy(
           tBets.filter((b) => visibleForBets.has(b.userId)),
           (b) => b.userId,
@@ -495,7 +518,7 @@ export default async function RankingPage({
     ]),
   );
   const deltas =
-    round === undefined && latestRound > 1
+    isGeral && latestRound > 1
       ? standingsDelta(
           standings,
           computeStandings(
@@ -928,14 +951,16 @@ export default async function RankingPage({
       m.status === "LIVE" &&
       m.homeScore !== null &&
       m.awayScore !== null &&
-      (round === undefined || m.round === round),
+      (isKnockoutStage
+        ? stageMatchIdSet!.has(m.id)
+        : round === undefined || m.round === round),
   );
   const liveBoard = liveMatches.length
     ? (() => {
         const projected = computeStandings(
           users,
           [
-            ...rankingMatches,
+            ...stageRankingMatches,
             ...liveMatches.map((m) => ({
               id: m.id,
               round: m.round,
@@ -945,10 +970,12 @@ export default async function RankingPage({
             })),
           ],
           predictions,
-          round,
-          round === undefined
-            ? withTournament(bonusPointsByUser(bonuses))
-            : bonusPointsByUser(bonuses, round),
+          isKnockoutStage ? undefined : round,
+          isKnockoutStage
+            ? undefined
+            : round === undefined
+              ? withTournament(bonusPointsByUser(bonuses))
+              : bonusPointsByUser(bonuses, round),
         );
         const current = new Map(standings.map((r) => [r.userId, r.position]));
         return {
@@ -1110,7 +1137,7 @@ export default async function RankingPage({
         </nav>
       </div>
 
-      {round === undefined && (
+      {isGeral && (
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
           {FILTER_TABS.map((tab) => (
             <Link
@@ -1159,7 +1186,7 @@ export default async function RankingPage({
         </section>
       )}
 
-      {round === undefined && latestCompletedRound !== null && latestRoundAwards.length > 0 && (
+      {isGeral && latestCompletedRound !== null && latestRoundAwards.length > 0 && (
         <section className="rounded-2xl border border-line bg-pitch px-4 py-3">
           <p className="text-[11px] font-semibold tracking-wide text-gold uppercase">
             Destaques da última rodada
@@ -1180,7 +1207,7 @@ export default async function RankingPage({
         </section>
       )}
 
-      {round === undefined && <RoastBoard roasts={matchRoasts} />}
+      {isGeral && <RoastBoard roasts={matchRoasts} />}
 
       {roundKey && ["r32", "r16", "qf", "sf", "final"].includes(roundKey) && (
         <section className="rounded-2xl border border-line bg-pitch px-4 py-3">
@@ -1219,7 +1246,7 @@ export default async function RankingPage({
         </section>
       )}
 
-      {socialRadar.all.length > 0 && (
+      {isGeral && socialRadar.all.length > 0 && (
         <section className="rounded-2xl border border-line bg-pitch px-4 py-3">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -1676,7 +1703,7 @@ export default async function RankingPage({
         <DuelList round={round} duels={duelItems} />
       )}
 
-      {consensus && (
+      {!isKnockoutStage && consensus && (
         <div className="flex items-center gap-3 rounded-xl border border-dashed border-line bg-night/40 px-3.5 py-2.5">
           <span className="text-lg">🤖</span>
           <div className="min-w-0 flex-1">
